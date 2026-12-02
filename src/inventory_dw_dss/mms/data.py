@@ -120,6 +120,29 @@ class MartReader:
         version, end = self.data_version()
         return MartOutcomes(self, version, end)
 
+    def sku_history(self, sku_id, analysis_date, days=90):
+        """Daily dispensary/storeroom balances and sales for one SKU over the trailing window."""
+        t = as_date(analysis_date)
+        start = t - timedelta(days=max(1, int(days)) - 1)
+        rows = self.query(
+            "SELECT d.position_date, d.dispensary_on_hand_qty, d.storeroom_on_hand_qty, "
+            "d.sold_qty, d.purchase_received_qty, d.is_dispensary_stockout, d.has_purchase_receipt "
+            "FROM {db}.fct_product_daily_position AS d "
+            "INNER JOIN {db}.dim_product AS p ON p.product_id = d.product_id "
+            "WHERE p.product_code = {sku:String} "
+            "AND d.position_date >= {start:Date} AND d.position_date <= {end:Date} "
+            "ORDER BY d.position_date ASC",
+            {"sku": str(sku_id), "start": start, "end": t})
+        return [{
+            "date": str(as_date(r["position_date"])),
+            "shelf": max(0.0, float(r["dispensary_on_hand_qty"] or 0)),
+            "store": max(0.0, float(r["storeroom_on_hand_qty"] or 0)),
+            "sales": max(0.0, float(r["sold_qty"] or 0)),
+            "received": max(0.0, float(r["purchase_received_qty"] or 0)),
+            "stockout": bool(r["is_dispensary_stockout"]),
+            "receipt": bool(r["has_purchase_receipt"]) or float(r["purchase_received_qty"] or 0) > 0,
+        } for r in rows]
+
 
 def _row(raw):
     flags = []

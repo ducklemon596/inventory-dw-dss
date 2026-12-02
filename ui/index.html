@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pharmacy DSS — Kế hoạch đặt hàng thông minh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP CONTEXT BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M2 12h20" />
+          </svg>
+        </span>
+        <span class="brand-name">Pharmacy DSS</span>
+      </div>
+    </div>
+
+    <nav class="topbar-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="workbench" role="tab" aria-selected="true">
+        Kế hoạch đặt hàng
+      </button>
+      <button class="tab-btn" data-tab="compare" role="tab" aria-selected="false">
+        So sánh 2 phương án
+      </button>
+      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">
+        Quyết định đã lưu
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <button class="model-pill" id="modelInfoBtn" title="Xem trạng thái mô hình & dữ liệu">
+        <span class="status-dot"></span>
+        <span>shortfall-h14-v1 · 14 ngày · <strong id="topDateLabel">28/12/2025</strong></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- SCREEN 1: REPLENISHMENT WORKBENCH -->
+  <div class="app-shell" id="screen-workbench">
+    <!-- LEFT SIDEBAR: SCENARIO CONTROLS -->
+    <aside class="sidebar">
+      <div class="sidebar-scroll">
+        <div class="sidebar-section">
+          <label class="field-label" for="analysisDate">Ngày phân tích</label>
+          <input type="date" id="analysisDate" class="input" value="2025-12-28" min="2025-05-13" max="2025-12-28" />
+          <span class="field-hint">Sau cutoff huấn luyện 12/05/2025</span>
+        </div>
+
+        <div class="sidebar-divider"></div>
+
+        <!-- MB3 CONTROLS -->
+        <div class="sidebar-section">
+          <div class="model-tag-row">
+            <span class="model-badge mb3">MB3</span>
+            <span class="section-heading">Chính sách số lượng</span>
+          </div>
+
+          <div class="radio-group" id="policyGroup">
+            <label class="radio-card active">
+              <input type="radio" name="policy" value="service_level" checked />
+              <div>
+                <div class="radio-title">Service Level</div>
+                <div class="radio-sub">Tính Safety Stock theo biến động cầu</div>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="policy" value="coverage" />
+              <div>
+                <div class="radio-title">Coverage Days</div>
+                <div class="radio-sub">Đủ bán trung bình N ngày (MA90)</div>
+              </div>
+            </label>
+          </div>
+
+          <div id="serviceLevelControls">
+            <div class="slider-header">
+              <label class="field-label" for="serviceLevel">Service Level mục tiêu</label>
+              <span class="slider-value" id="serviceLevelVal">95%</span>
+            </div>
+            <input type="range" id="serviceLevel" class="slider" min="80" max="99" step="1" value="95" />
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="abcService" />
+              <span>Service Level theo ABC <small>(A 98% · B 95% · C 90%)</small></span>
+            </label>
+
+            <div class="grid-2">
+              <div>
+                <label class="field-label" for="reviewDays">Review Period</label>
+                <input type="number" id="reviewDays" class="input" value="7" min="1" max="60" />
+              </div>
+              <div>
+                <label class="field-label" for="leadDays">Lead Time (ngày)</label>
+                <input type="number" id="leadDays" class="input" value="2" min="0" max="30" />
+              </div>
+            </div>
+          </div>
+
+          <div id="coverageControls" class="hidden">
+            <label class="field-label" for="coverageDays">Coverage Days (ngày)</label>
+            <input type="number" id="coverageDays" class="input" value="14" min="1" max="90" />
+          </div>
+        </div>
+
+        <div class="sidebar-divider"></div>
+
+        <!-- MB4 CONTROLS -->
+        <div class="sidebar-section">
+          <div class="model-tag-row">
+            <span class="model-badge mb4">MB4</span>
+            <span class="section-heading">Xếp hạng ưu tiên &amp; Giới hạn đơn vị</span>
+          </div>
+
+          <label class="field-label" for="rankProfile">Tiêu chí xếp hạng</label>
+          <select id="rankProfile" class="input">
+            <option value="RevenueAtRisk" selected>Doanh thu có rủi ro (Revenue at Risk)</option>
+            <option value="RiskFirst">Rủi ro cao nhất (Risk First)</option>
+            <option value="DaysOfSupply">Ít ngày đủ bán nhất (DOS)</option>
+          </select>
+
+          <label class="field-label mt-10" for="unitBudget">Giới hạn tổng đơn vị</label>
+          <input type="number" id="unitBudget" class="input" value="420" min="0" step="20" />
+          <span class="field-hint">0 = không giới hạn. Phân bổ theo thứ tự hạng.</span>
+
+          <details class="advanced-box">
+            <summary>Tùy chọn nâng cao (MB2 &amp; MB4)</summary>
+            <div class="advanced-body">
+              <div class="slider-header">
+                <label class="field-label" for="pstar">Risk Threshold (p*)</label>
+                <span class="slider-value" id="pstarVal">0,30</span>
+              </div>
+              <input type="range" id="pstar" class="slider" min="0.10" max="0.80" step="0.05" value="0.30" />
+
+              <label class="field-label mt-10" for="topK">Review List Limit (Top K)</label>
+              <input type="number" id="topK" class="input" value="50" min="5" max="200" />
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="stale-banner hidden" id="staleBanner">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Thông số đã đổi · Bấm để tính lại</span>
+        </div>
+        <button class="btn btn-primary btn-full" id="runPlanBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span>Lập kế hoạch</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-content">
+      <div class="workspace-scroll">
+        <!-- 1. SUMMARY KPI STRIP (LIKE STREAMLIT) -->
+        <section class="summary-section" aria-label="Tổng quan kế hoạch">
+          <div class="kpi-strip-4">
+            <div class="kpi-card">
+              <div class="kpi-label">Sản phẩm cần xem xét</div>
+              <div class="kpi-value" id="kpiReviewItems">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Dòng có đặt hàng</div>
+              <div class="kpi-value" id="kpiOrderLines">0</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Tổng đơn vị phân bổ</div>
+              <div class="kpi-value" id="kpiUnitsAllocated">0</div>
+            </div>
+            <div class="kpi-card kpi-card-accent">
+              <div class="kpi-label">Giá trị ước tính</div>
+              <div class="kpi-value" id="kpiAllocatedValue">0 đ</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. ACTION TRIAGE BAR -->
+        <section class="toolbar-card">
+          <div class="triage-pills" id="triagePills">
+            <!-- Rendered by JS -->
+          </div>
+          <div class="toolbar-actions">
+            <div class="search-wrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="searchInput" class="search-input" placeholder="Tìm tên hoặc mã SKU..." />
+            </div>
+            <button class="btn btn-secondary btn-sm" id="approveAllBtn">Duyệt nhanh dòng phân bổ</button>
+            <button class="btn btn-ghost btn-sm" id="resetDecisionsBtn">Đặt lại</button>
+            <span class="approved-counter" id="approvedCounter">Đã duyệt <strong>0/10</strong></span>
+          </div>
+        </section>
+
+        <!-- 3. ACTIONABLE PROPOSAL TABLE -->
+        <section class="table-card">
+          <div class="table-wrap">
+            <table class="dss-table">
+              <thead>
+                <tr>
+                  <th class="col-rank">#</th>
+                  <th class="col-product">Sản phẩm &amp; Nguyên nhân gốc</th>
+                  <th class="col-risk">Risk Score (MB2)</th>
+                  <th class="col-stock">Stock (Quầy / Kho)</th>
+                  <th class="col-demand">MA90 &amp; DOS (MB1)</th>
+                  <th class="col-qty">Đề xuất → Phân bổ</th>
+                  <th class="col-decision">Quyết định</th>
+                  <th class="col-approved-qty">SL duyệt</th>
+                  <th class="col-action">Bằng chứng</th>
+                </tr>
+              </thead>
+              <tbody id="proposalTableBody">
+                <!-- Rendered by JS -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- STICKY FOOTER -->
+      <footer class="sticky-footer">
+        <div class="footer-summary" id="footerSummary">
+          Đã duyệt: <strong>0 dòng</strong> · <strong>0 đơn vị</strong> · Giá trị ước tính: <strong>0 đ</strong>
+        </div>
+        <div class="footer-actions">
+          <button class="btn btn-secondary" id="exportCsvBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Tải CSV</span>
+          </button>
+          <button class="btn btn-primary" id="saveSessionBtn">Lưu quyết định</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- SCREEN 3: SCENARIO A/B COMPARISON & MODEL TRUST -->
+  <div class="compare-shell hidden" id="screen-compare">
+    <div class="compare-container">
+      <!-- PART 1: SCENARIO A vs B TRADE-OFF -->
+      <section class="compare-section">
+        <div class="section-header-row">
+          <div>
+            <h1 class="page-title">So sánh 2 phương án (A vs B)</h1>
+            <p class="page-subtitle">Mỗi lần bạn bấm <strong>Lập kế hoạch</strong> ở tab Kế hoạch đặt hàng, kết quả sẽ tự động được lưu lại để chọn so sánh tại đây.</p>
+          </div>
+        </div>
+
+        <!-- SELECT 2 SAVED RUNS -->
+        <div class="plan-b-bar">
+          <div class="plan-b-fields">
+            <div class="plan-b-field" style="flex:1;min-width:260px;">
+              <label class="field-label" for="selectPlanA">Chọn Phương án A</label>
+              <select id="selectPlanA" class="input">
+                <option value="">-- Chọn phương án A --</option>
+              </select>
+            </div>
+
+            <div class="plan-b-field" style="flex:1;min-width:260px;">
+              <label class="field-label" for="selectPlanB">Chọn Phương án B</label>
+              <select id="selectPlanB" class="input">
+                <option value="">-- Chọn phương án B --</option>
+              </select>
+            </div>
+
+            <div class="plan-b-field">
+              <span class="field-hint" id="savedRunsCount">Đã lưu 0 phương án</span>
+              <button class="btn btn-secondary btn-sm" id="clearCompareBtn">Xóa lựa chọn</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- EMPTY STATE WHEN <2 PLANS SELECTED -->
+        <div class="empty-compare-card" id="compareEmptyState">
+          <div class="empty-compare-icon">⇄</div>
+          <h3 class="empty-compare-title" id="emptyCompareTitle">Chưa chọn đủ 2 phương án để so sánh</h3>
+          <p class="empty-compare-desc" id="emptyCompareDesc">
+            Hãy chọn <strong>Phương án A</strong> và <strong>Phương án B</strong> từ danh sách các phương án bạn đã chạy ở trên.
+          </p>
+          <button class="btn btn-primary btn-sm mt-10" id="goToWorkbenchBtn">← Sang Kế hoạch đặt hàng để chạy thêm phương án</button>
+        </div>
+
+        <!-- COMPARISON RESULTS (SHOWN ONLY WHEN BOTH A AND B SELECTED) -->
+        <div id="compareResults" class="hidden">
+        <div class="tradeoff-grid">
+          <div class="plan-card" id="planACard">
+            <div class="plan-card-head">
+              <span class="plan-pill">Phương án A</span>
+            </div>
+            <div class="plan-title" id="planATitle">Service Level 95%</div>
+            <div class="plan-meta" id="planAMeta"></div>
+            <div class="plan-stats" id="planAStats"></div>
+          </div>
+
+          <div class="plan-card plan-card-b" id="planBCard">
+            <div class="plan-card-head">
+              <span class="plan-pill plan-pill-b">Phương án B</span>
+            </div>
+            <div class="plan-title" id="planBTitle">Coverage 14 ngày</div>
+            <div class="plan-meta" id="planBMeta"></div>
+            <div class="plan-stats" id="planBStats"></div>
+          </div>
+
+          <div class="plan-card plan-card-delta" id="deltaCard">
+            <div class="plan-card-head">
+              <span class="plan-pill plan-pill-delta">So sánh (B so với A)</span>
+            </div>
+            <div class="delta-list" id="deltaList"></div>
+          </div>
+        </div>
+
+        <!-- OVERLAP BAR -->
+        <div class="overlap-card">
+          <div class="overlap-head">
+            <span class="section-heading">Giao thoa danh sách đặt hàng</span>
+            <span class="field-hint" id="overlapText">7 SKU chung · 1 chỉ có ở A · 2 chỉ có ở B</span>
+          </div>
+          <div class="overlap-bar" id="overlapBar"></div>
+        </div>
+
+        <!-- DIFF TABLE -->
+        <div class="table-card mt-16">
+          <div class="card-header-bar">
+            <span class="section-heading">Chênh lệch phân bổ nổi bật (sắp xếp theo mức thay đổi)</span>
+            <span class="field-hint">Giải thích cụ thể vì sao phương án B phân bổ khác A</span>
+          </div>
+          <div class="table-wrap">
+            <table class="dss-table">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th>Nhóm ABC</th>
+                  <th class="text-right">Phân bổ A</th>
+                  <th class="text-right">Phân bổ B</th>
+                  <th>Chênh lệch (B − A)</th>
+                  <th>Lý do thay đổi</th>
+                </tr>
+              </thead>
+              <tbody id="diffTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- SCREEN 4: SAVED DECISIONS HISTORY -->
+  <div class="compare-shell hidden" id="screen-history">
+    <div class="compare-container">
+      <section class="compare-section">
+        <div class="section-header-row">
+          <div>
+            <h1 class="page-title">Quyết định đã lưu</h1>
+            <p class="page-subtitle">Xem lại các phiên đặt hàng đã chốt và ghi chú của người quản lý</p>
+          </div>
+        </div>
+
+        <div class="plan-b-bar" id="historySelectorBar">
+          <div class="plan-b-fields">
+            <div class="plan-b-field" style="flex:1;min-width:300px;">
+              <label class="field-label" for="historySessionSelect">Chọn phiên đã lưu</label>
+              <select id="historySessionSelect" class="input"></select>
+            </div>
+            <div class="plan-b-field">
+              <span class="field-hint" id="historyCountLabel">0 phiên đã lưu</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="empty-compare-card hidden" id="historyEmptyState">
+          <div class="empty-compare-icon">📋</div>
+          <h3 class="empty-compare-title">Chưa có quyết định nào được lưu</h3>
+          <p class="empty-compare-desc">Hãy duyệt sản phẩm ở tab <strong>Kế hoạch đặt hàng</strong> và bấm <strong>Lưu quyết định</strong> để xem lại tại đây.</p>
+        </div>
+
+        <div class="table-card" id="historyTableCard">
+          <div class="table-wrap">
+            <table class="dss-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Sản phẩm</th>
+                  <th class="text-right">Đề xuất</th>
+                  <th class="text-right">Phân bổ</th>
+                  <th>Quyết định</th>
+                  <th class="text-right">SL duyệt</th>
+                  <th>Ghi chú</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: SLIDE-OVER SKU EVIDENCE & ROOT-CAUSE DRAWER -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop">
+    <aside class="drawer" id="skuDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title-row">
+            <h2 class="drawer-title" id="drawerTitle">Paracetamol 500mg</h2>
+            <span class="badge" id="drawerAbc">Nhóm A</span>
+            <span class="badge" id="drawerActionBadge">Cần đặt mua NCC</span>
+          </div>
+          <div class="drawer-sub" id="drawerSubtitle">Mã: SKU-0142 · Hạng #1/10 theo Doanh thu có rủi ro</div>
+        </div>
+        <button class="icon-btn" id="closeDrawerBtn" aria-label="Đóng chi tiết">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- PLAIN-LANGUAGE TAKEAWAY FOR THE USER -->
+        <section class="takeaway-box" id="drawerTakeaway" aria-label="Tóm tắt khuyến nghị"></section>
+
+        <!-- MB1 -> MB2 -> MB3 -> MB4 OUTPUT CHAIN FOR THIS SKU -->
+        <section class="mb-chain" id="drawerMbChain" aria-label="Chuỗi output 4 model cho SKU"></section>
+
+        <!-- EVIDENCE 1: DW + MB1 -->
+        <section class="evidence-block">
+          <div class="evidence-head evidence-head-split">
+            <div class="evidence-title-left">
+              <span class="model-badge mb1">DW + MB1</span>
+              <div>
+                <h3>Tốc độ bán &amp; Lịch sử tồn kho 90 ngày</h3>
+                <p class="evidence-sub">Hàng đang bán nhanh cỡ nào và tồn Quầy / Kho biến động ra sao?</p>
+              </div>
+            </div>
+            <span class="output-pill mb1-out" id="drawerMb1Out">MA90: --</span>
+          </div>
+          <div class="chart-legend">
+            <span><i class="swatch swatch-shelf"></i>Tồn quầy bán</span>
+            <span><i class="swatch swatch-store"></i>Tồn kho sau</span>
+            <span><i class="swatch swatch-sales"></i>Lượng bán mỗi ngày</span>
+            <span><i class="swatch swatch-ma"></i>Bán TB 90 ngày</span>
+            <span><i class="swatch swatch-so"></i>Ngày hết hàng ở quầy</span>
+            <span><i class="swatch swatch-rcpt"></i>Ngày nhập thêm hàng</span>
+          </div>
+          <div class="chart-box" id="historyChartBox">
+            <!-- SVG Combo Chart rendered by JS -->
+          </div>
+          <div class="mini-kpi-row" id="drawerMiniKpis"></div>
+        </section>
+
+        <!-- EVIDENCE 2: MB2 RISK OUTPUT & DRIVERS -->
+        <section class="evidence-block">
+          <div class="evidence-head evidence-head-split">
+            <div class="evidence-title-left">
+              <span class="model-badge mb2">MB2</span>
+              <div>
+                <h3 id="drawerRiskHeading">Dự báo rủi ro hết hàng (14 ngày)</h3>
+                <p class="evidence-sub">Những tín hiệu nào khiến mô hình cảnh báo sản phẩm này sắp hết hàng?</p>
+              </div>
+            </div>
+            <span class="output-pill mb2-out" id="drawerMb2Out">Risk Score: --</span>
+          </div>
+          <div class="driver-list" id="drawerRiskDrivers"></div>
+        </section>
+
+        <!-- EVIDENCE 3: MB3 ORDER QUANTITY OUTPUT -->
+        <section class="evidence-block">
+          <div class="evidence-head evidence-head-split">
+            <div class="evidence-title-left">
+              <span class="model-badge mb3">MB3</span>
+              <div>
+                <h3 id="drawerFormulaHeading">Phân tích công thức đặt hàng (Order Policy)</h3>
+                <p class="evidence-sub" id="drawerFormulaSub">Cần nhập bao nhiêu để đủ bán qua chu kỳ đặt hàng + Lead Time?</p>
+              </div>
+            </div>
+            <span class="output-pill mb3-out" id="drawerMb3Out">Đề xuất: --</span>
+          </div>
+          <div class="formula-box" id="drawerFormulaBox"></div>
+        </section>
+
+        <!-- EVIDENCE 4: MB4 RANKING & BUDGET ALLOCATION OUTPUT -->
+        <section class="evidence-block">
+          <div class="evidence-head evidence-head-split">
+            <div class="evidence-title-left">
+              <span class="model-badge mb4">MB4</span>
+              <div>
+                <h3>Xếp hạng ưu tiên &amp; Phân bổ theo giới hạn đơn vị</h3>
+                <p class="evidence-sub">Sản phẩm đứng hạng mấy trong đợt đặt này và có bị cắt giảm số lượng không?</p>
+              </div>
+            </div>
+            <span class="output-pill mb4-out" id="drawerMb4Out">Allocated: --</span>
+          </div>
+          <div id="drawerMb4Box"></div>
+        </section>
+
+        <!-- EVIDENCE 5: INTERACTIVE WHAT-IF DECISION -->
+        <section class="evidence-block whatif-card">
+          <div class="evidence-head">
+            <span class="model-badge mb4">Quyết định</span>
+            <h3>Chốt số lượng &amp; Xem tác động tức thời (What-if)</h3>
+          </div>
+          <div class="whatif-controls">
+            <div class="segmented" id="drawerDecisionToggle">
+              <button type="button" class="seg-btn" data-status="approved">✓ Duyệt</button>
+              <button type="button" class="seg-btn" data-status="pending">Chờ</button>
+              <button type="button" class="seg-btn" data-status="rejected">✕ Bỏ qua</button>
+            </div>
+            <div class="stepper">
+              <button type="button" class="step-btn" id="qtyMinus">−</button>
+              <input type="number" id="drawerQtyInput" class="step-input" min="0" value="60" />
+              <button type="button" class="step-btn" id="qtyPlus">+</button>
+              <span class="step-unit" id="drawerUnit">Hộp</span>
+            </div>
+          </div>
+
+          <div class="whatif-impact" id="whatifImpactBox"></div>
+
+          <div class="whatif-footer">
+            <input type="text" id="drawerNoteInput" class="input" placeholder="Ghi chú lý do điều chỉnh (VD: Chờ NCC xác nhận giá, ưu tiên chuyển từ kho sau...)" />
+            <button type="button" class="btn btn-primary" id="confirmDrawerBtn">Xác nhận dòng này</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

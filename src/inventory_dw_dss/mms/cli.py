@@ -73,10 +73,18 @@ def build_parser():
     plan = commands.add_parser("plan", help="Review list and order proposal for one date")
     plan.add_argument("--date", required=True)
     plan_options(plan)
+
+    web = commands.add_parser("serve", help="Run the Explainable DSS HTML/CSS/JS web app")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8502)
     return parser
 
 
 def run(args):
+    if args.command == "serve":
+        from .web import serve
+        serve(host=args.host, port=args.port)
+        return {"status": "stopped"}
     if args.command == "train":
         from .data import MartReader
         from .training import train
