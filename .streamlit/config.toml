@@ -15,3 +15,7 @@ borderColor = "#CFE3D6"
 
 [browser]
 gatherUsageStats = false
+
+# Users see their page, not the developer menu.
+[client]
+toolbarMode = "minimal"
