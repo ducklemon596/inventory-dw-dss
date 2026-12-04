@@ -390,3 +390,19 @@ def test_full_ranking_marks_products_below_the_threshold():
     snap = InventorySnapshot("2025-12-31", "v", (row("A", 0), row("B", 1), row("C", 2)))
     ranks = {r.sku_id: rank for r, _, rank in full_ranking(snap, ScenarioConfig("2025-12-31", pstar=.5), (.4, .9, .6))}
     assert ranks == {"A": None, "B": 1, "C": 2}
+
+
+def test_precision_is_read_on_the_k_it_was_measured_on():
+    from inventory_dw_dss.mms.app import precision_text
+
+    # 76% of the top 50 is about 38 products, not "8 of the top 10".
+    assert "50 mã" in precision_text(.76, 50, 14) and "38 mã" in precision_text(.76, 50, 14)
+    unknown = precision_text(.76, None, 14)
+    assert "76%" in unknown and "50" not in unknown and "10 mã" not in unknown
+
+
+def test_report_period_is_shown_only_when_recorded():
+    from inventory_dw_dss.mms.app import period_text
+
+    assert period_text({"start": "2025-07-01", "end": "2025-12-31"}) == "từ 01/07/2025 đến 31/12/2025"
+    assert period_text({"products": 10}) == ""

@@ -109,7 +109,8 @@ def run(args):
         from .evaluation import policy_simulation as sim
         reader = MartReader()
         data = sim.load_simulation_data(reader, args.start, args.end)
-        return {"products": len(data.product_ids), "lead_time_days": args.lead_time,
+        return {"start": str(as_date(args.start)), "end": str(as_date(args.end)),
+                "products": len(data.product_ids), "lead_time_days": args.lead_time,
                 "review_days": args.review_days, "impute_censored": args.impute_censored,
                 "recorded": sim.recorded_baseline(data),
                 "policies": [sim.simulate(data, sim.parse_policy(p), args.review_days, args.lead_time,
@@ -122,7 +123,8 @@ def run(args):
         # pstar 0 keeps every product, so ranking metrics see the whole cohort.
         report = Backtester(service, service.reader.outcomes()).run(config_from(args, dates[0], pstar=0.),
                                                                      dates, args.horizon)
-        return {"horizon_days": report.horizon_days, "risk_target": report.target,
+        return {"horizon_days": report.horizon_days, "risk_target": report.target, "top_k": args.top_k,
+                "start": str(dates[0]), "end": str(dates[-1]),
                 "aggregate": report.aggregate, "per_date": report.per_date}
     return to_dict(service.plan(config_from(args, args.date)))
 

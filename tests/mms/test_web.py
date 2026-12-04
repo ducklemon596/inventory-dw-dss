@@ -209,3 +209,27 @@ def test_owner_revenue_of_high_risk_products_is_observed_not_expected():
     k = web.owner_overview("2025-12-31")["kpis"]
     # Scores 1, .5, .1: only A is high risk (>= .6); its 90-day revenue over 14 days, without the score.
     assert k["highRisk"] == 1 and k["revenueHighRisk"] == 900. / 90 * 14
+
+
+def test_evaluation_passes_on_k_and_period_from_the_backtest_report(tmp_path):
+    from inventory_dw_dss.mms.web import DSSWebApp
+
+    report = tmp_path / "backtest.json"
+    report.write_text(json.dumps({"ok": True, "result": {
+        "horizon_days": 14, "risk_target": "pharmacy_shortfall", "top_k": 30,
+        "start": "2025-06-02", "end": "2025-12-29",
+        "aggregate": {"precision_at_k": .5, "recall_at_k": .2, "lift": 5., "wape": .4, "evaluated_dates": 3},
+        "per_date": []}}))
+    web = DSSWebApp(MMSService(Reader((row("A", 0),)), RiskModel()), None, evaluation_path=str(report))
+    ev = web.evaluation()
+    assert (ev["top_k"], ev["start"], ev["end"]) == (30, "2025-06-02", "2025-12-29")
+
+
+def test_older_backtest_report_without_k_gives_none(tmp_path):
+    from inventory_dw_dss.mms.web import DSSWebApp
+
+    report = tmp_path / "backtest.json"
+    report.write_text(json.dumps({"ok": True, "result": {
+        "horizon_days": 14, "aggregate": {"precision_at_k": .5}, "per_date": []}}))
+    web = DSSWebApp(MMSService(Reader((row("A", 0),)), RiskModel()), None, evaluation_path=str(report))
+    assert web.evaluation()["top_k"] is None

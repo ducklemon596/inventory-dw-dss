@@ -60,15 +60,6 @@ càng lớn.
 
 **Giá trị ước tính** bằng số lượng đặt nhân với giá bán bình quân trong 90 ngày qua.
 
-##### Những giới hạn cần biết
-
-Những ngày quầy trống thì không bán được hàng, nên lượng bán ghi nhận thấp hơn nhu cầu thật và số đề xuất có thể
-thiếu.
-
-Dữ liệu hiện có không cho biết nhà cung cấp có giao chậm hay khách có bỏ về hay không.
-
-Với mã chưa rõ dữ liệu, tức là không có lượt bán trong 90 ngày hoặc sổ kho đang âm, hệ thống không tính được số ngày đủ
-bán và bạn nên kiểm tra trực tiếp.
 """
 
 # Intelligence: keep apart what is observed (already out), what the model estimates (at risk)
@@ -124,7 +115,7 @@ GUIDE = {
     "owner": {
         "decision": "Hằng tháng, bạn chọn mức phục vụ và giới hạn đặt hàng, đồng thời đánh giá cảnh báo của hệ thống có "
                     "đáng tin hay không.",
-        "help": "Hệ thống chạy lại từng chính sách trên lượng bán thật của nửa năm qua, thử chính sách đó trên kế hoạch "
+        "help": "Hệ thống chạy lại từng chính sách trên lượng bán thật trong quá khứ, thử chính sách đó trên kế hoạch "
                 "tuần này, đo độ chính xác của cảnh báo và cho thấy nhân viên đã xử lý đề xuất như thế nào.",
         "steps": ["Xem rủi ro hôm nay theo từng nhóm hàng.",
                   "Ở bước 1, chọn một chính sách từ bảng kết quả chạy lại.",
@@ -253,7 +244,9 @@ def guide(role, ctx):
         d, ev = ctx["data"], ctx["model"]["evaluation"]
         places = " ".join(f"{p['name']} là {lower_first(p['role'])}." for p in ctx["pharmacy"]["locations"])
         start = f" từ ngày {as_date(d['start_date']):%d/%m/%Y}" if d.get("start_date") else ""
-        trust = (f"Hệ thống đã được kiểm tra lại trên {ev['evaluated_dates']} tuần. Trong 50 mã được cảnh báo đầu tiên, "
+        k = ctx["model"].get("evaluation_top_k")
+        top = f"Trong {k} mã được cảnh báo đầu tiên" if k else "Trong nhóm mã được cảnh báo đầu tiên"
+        trust = (f"Hệ thống đã được kiểm tra lại trên {ev['evaluated_dates']} tuần. {top}, "
                  f"{ev['precision_at_k']:.0%} thực sự thiếu hàng, so với {ev['precision_at_k'] / ev['lift']:.0%} nếu "
                  f"chọn ngẫu nhiên. Dự báo lượng bán lệch khoảng {ev['wape']:.0%} so với thực tế."
                  if ev else "Hệ thống chưa có kết quả kiểm định.")
@@ -1256,7 +1249,9 @@ def transfer_list(view, analysis_date, store, user, web):
     for r in pending[:limit]:
         qty_key = f"tq_{analysis_date}_{r['sku']}"
         with st.container(border=True):
-            name, qty, act, why = st.columns([6, 2, 2, 1], vertical_alignment="center")
+            name, controls = st.columns([6, 5], vertical_alignment="center")
+            # Bottom-align so the buttons sit on the same line as the input box, not its label.
+            qty, act, why = controls.columns([2, 2, 1], vertical_alignment="bottom")
             with name:
                 st.markdown(f"**{r['name']}**")
                 st.markdown(transfer_reason(r), unsafe_allow_html=True)
@@ -1387,28 +1382,34 @@ def render_owner(service, store, user, web):
     else:
         agg = ev["aggregate"]
         baseline = agg["precision_at_k"] / agg["lift"]
+        k = ev.get("top_k")
+        hit_label = f"Đúng trong {k} mã cảnh báo đầu" if k else "Tỷ lệ cảnh báo đúng"
         left, right = st.columns([3, 2], gap="large")
         with left:
             # Weeks with almost no products to score say nothing about the model; leave them out.
             weeks = pd.DataFrame([p for p in ev["per_date"] if p["precision"] is not None and (p["cohort"] or 0) >= 100])
             if not weeks.empty:
-                weeks["Tuần"] = pd.to_datetime(weeks["date"])
-                weeks["Đúng trong 50 mã đầu"] = weeks["precision"]
-                st.bar_chart(weeks, x="Tuần", y="Đúng trong 50 mã đầu", color="#15803D", height=220, x_label="")
+                weeks["date"] = pd.to_datetime(weeks["date"])
+                st.altair_chart(alt.Chart(weeks).mark_bar(color="#15803D").encode(
+                    x=alt.X("date:T", title=None, axis=alt.Axis(format="%d/%m", labelAngle=0)),
+                    y=alt.Y("precision:Q", title=hit_label, axis=alt.Axis(format="%")),
+                    tooltip=[alt.Tooltip("date:T", title="Tuần", format="%d/%m/%Y"),
+                             alt.Tooltip("precision:Q", title=hit_label, format=".0%")],
+                ).properties(height=220), width="stretch")
         with right:
             horizon = ev.get("horizon_days") or data["horizonDays"]
             cutoff = service.risk_model.manifest.get("supervised_data_cutoff")
-            st.metric("Đúng trong 50 mã cảnh báo đầu", f"{agg['precision_at_k']:.0%}",
+            st.metric(hit_label, f"{agg['precision_at_k']:.0%}",
                       delta=f"so với {baseline:.0%} nếu chọn ngẫu nhiên", delta_color="off",
                       help=f"Kiểm định trên {agg['evaluated_dates']} tuần"
+                           + (f" {period_text(ev)}" if period_text(ev) else "")
                            + (f" sau mốc dữ liệu huấn luyện {as_date(cutoff):%d/%m/%Y}" if cutoff else "")
                            + ", mỗi tuần chỉ dùng dữ liệu có đến ngày đó. Kết quả cho thấy khả năng phát hiện trong "
                              "quá khứ, không chứng minh chính sách sẽ ngăn được hết hàng.")
             sections([
-                ("Độ chính xác", f"Trong 10 mã được cảnh báo cao nhất, khoảng {round(agg['precision_at_k'] * 10)} mã "
-                                 f"thực sự thiếu hàng trong {horizon} ngày sau."),
-                ("Độ bao phủ", f"50 mã đầu danh sách chứa {agg['recall_at_k']:.0%} số trường hợp thiếu hàng, vì vậy "
-                               "vẫn nên xem cả các mã rủi ro trung bình."),
+                ("Độ chính xác", precision_text(agg["precision_at_k"], k, horizon)),
+                ("Độ bao phủ", f"{f'{k} mã' if k else 'Nhóm mã'} đầu danh sách chứa {agg['recall_at_k']:.0%} số "
+                               "trường hợp thiếu hàng, vì vậy vẫn nên xem cả các mã rủi ro trung bình."),
                 ("Dự báo lượng bán", f"Dự báo lượng bán lệch khoảng {agg['wape']:.0%} so với thực tế."),
                 ("Khi nào cần huấn luyện lại", "Nếu tỷ lệ cảnh báo đúng giảm liên tục nhiều tuần, mô hình cần được "
                                                "huấn luyện lại."),
@@ -1457,6 +1458,22 @@ def overrides(store, session_id):
     return rows
 
 
+def precision_text(precision, k, horizon):
+    """Read precision@K as a count out of the same K it was measured on, never a rescaled smaller list."""
+    if k:
+        return (f"Mỗi tuần, trong {k} mã được cảnh báo cao nhất, bình quân khoảng {round(precision * k)} mã "
+                f"thực sự thiếu hàng trong {horizon} ngày sau.")
+    return f"Bình quân {precision:.0%} số mã được cảnh báo cao nhất thực sự thiếu hàng trong {horizon} ngày sau."
+
+
+def period_text(report):
+    """'từ 01/07/2025 đến 31/12/2025' from a report's start and end, or '' when the report does not say."""
+    try:
+        return f"từ {as_date(report['start']):%d/%m/%Y} đến {as_date(report['end']):%d/%m/%Y}"
+    except (KeyError, TypeError, ValueError, MMSError):
+        return ""
+
+
 def simulation_table(sim, current):
     """Policy replay results (read-only) and step 1: pick one to try."""
     pct = lambda x: f"{number(x * 100, 1)}%"  # noqa: E731
@@ -1468,9 +1485,10 @@ def simulation_table(sim, current):
                      "Ngày quầy trống": pct(sim["recorded"]["stockout_day_share"]),
                      "Tồn bình quân": compact_value(sim["recorded"]["avg_inventory_value"]),
                      "Dòng đặt mỗi tuần": "–"})
-    st.markdown("**Kết quả chạy lại trên nửa năm qua**",
-                help=f"Mỗi chính sách được chạy lại trên lượng bán thật của {number(sim['products'])} mã trong nửa "
-                     f"năm qua, với giả định đặt hàng mỗi {sim['review_days']} ngày và hàng về sau "
+    period = period_text(sim)
+    st.markdown(f"**Kết quả chạy lại {period}**" if period else "**Kết quả chạy lại trên dữ liệu quá khứ**",
+                help=f"Mỗi chính sách được chạy lại trên lượng bán thật của {number(sim['products'])} mã"
+                     + (f" {period}" if period else "") + f", với giả định đặt hàng mỗi {sim['review_days']} ngày và hàng về sau "
                      f"{sim['lead_time_days']} ngày. Mô phỏng không tính được lượng khách bỏ về khi quầy trống.")
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
         "Dòng đặt mỗi tuần": st.column_config.TextColumn(help="Số dòng đặt hàng mỗi tuần của toàn nhà thuốc.")})

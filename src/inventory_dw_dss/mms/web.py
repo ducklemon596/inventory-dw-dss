@@ -268,6 +268,7 @@ class DSSWebApp:
                              "events": risk.get("events"), "cohort": risk.get("cohort")})
         agg = {k: _clean(v) for k, v in report["aggregate"].items()}
         return {"horizon_days": report.get("horizon_days"), "target": report.get("risk_target"),
+                "top_k": report.get("top_k"), "start": report.get("start"), "end": report.get("end"),
                 "aggregate": agg, "per_date": per_date}
 
     def simulation(self):
@@ -331,6 +332,7 @@ class DSSWebApp:
                 "training_rows": m.get("training_rows"),
                 "evaluation": evaluation["aggregate"] if evaluation else None,
                 "evaluated_dates": (evaluation["aggregate"].get("evaluated_dates") if evaluation else None),
+                "evaluation_top_k": evaluation.get("top_k") if evaluation else None,
             },
             "policy": self.store.policy(),
         }
