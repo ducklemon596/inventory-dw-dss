@@ -1,20 +1,69 @@
 """Lightweight HTTP backend for the Explainable DSS HTML/CSS/JS UI.
 
-Uses Python's standard library ThreadingHTTPServer (no extra dependencies).
+Uses Python's standard library ThreadingHTTPServer (no extra dependencies). Users sign in and
+each role gets its own page: the purchaser (weekly order plan), counter staff (shelf refills
+from the storeroom) and the owner (order policy, model reliability, team activity).
 Run via:
     uv run --locked --extra mms inventory-mms serve --port 8502
 """
 from http import HTTPStatus
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import mimetypes
 import os
 from pathlib import Path
+import threading
+import time
 from urllib.parse import parse_qs, unquote, urlparse
 
+from .auth import COOKIE, HOME, ROLES, SESSION_SECONDS, SessionSigner, UserStore, allowed
 from .decisions import Decision, DecisionStore
 from .models.scenario import build_plan
 from .schemas import MMSError, ScenarioConfig, as_date
+
+# Plain-language names for the 35 MB2 inputs, with a kind the UI uses to format values.
+FEATURE_INFO = {
+    "available_stock": ("Tổng tồn quầy + kho sau", "qty"),
+    "sales_7d": ("Lượng bán 7 ngày qua", "qty"),
+    "sales_30d": ("Lượng bán 30 ngày qua", "qty"),
+    "sales_90d": ("Lượng bán 90 ngày qua", "qty"),
+    "vel90": ("Tốc độ bán trung bình 90 ngày (/ngày)", "rate"),
+    "dos": ("Số ngày tổng tồn đủ bán", "days"),
+    "revenue_90d": ("Doanh thu 90 ngày", "money"),
+    "days_since_last_receipt": ("Số ngày từ lần nhập hàng gần nhất", "days"),
+    "dispensary_on_hand_qty": ("Tồn ở quầy bán", "qty"),
+    "storeroom_on_hand_qty": ("Tồn ở kho sau", "qty"),
+    "sale_days_90d": ("Số ngày có bán trong 90 ngày", "count"),
+    "unit_sales_value_90d": ("Giá bán bình quân một đơn vị", "money"),
+    "dispensary_days_of_supply": ("Số ngày tồn quầy đủ bán", "days"),
+    "days_since_last_sale": ("Số ngày từ lần bán gần nhất", "days"),
+    "purchase_receipt_days_90d": ("Số lần nhập hàng trong 90 ngày", "count"),
+    "transfer_to_dispensary_qty_30d": ("Lượng chuyển ra quầy 30 ngày qua", "qty"),
+    "dispensary_stockout_days_90d": ("Số ngày quầy hết hàng trong 90 ngày", "count"),
+    "history_days": ("Số ngày đã có lịch sử bán", "count"),
+    "has_stocktake_90d": ("Có kiểm kê trong 90 ngày (1 = có)", "flag"),
+    "has_full_history": ("Đủ 1 năm lịch sử (1 = có)", "flag"),
+    "sold_qty_std_90d": ("Độ dao động lượng bán mỗi ngày", "rate"),
+    "sold_qty_max_90d": ("Lượng bán cao nhất trong 1 ngày", "qty"),
+    "demand_cv_90d": ("Hệ số biến động nhu cầu (CV)", "ratio"),
+    "demand_trend_7_90": ("Tốc độ bán 7 ngày so với 90 ngày", "ratio"),
+    "dispensary_peak_cover_days": ("Số ngày quầy đủ bán nếu bán như ngày cao điểm", "days"),
+    "sold_qty_365d": ("Lượng bán 365 ngày", "qty"),
+    "sale_days_365d": ("Số ngày có bán trong 365 ngày", "count"),
+    "purchase_receipt_days_365d": ("Số lần nhập hàng trong 365 ngày", "count"),
+    "avg_purchase_receipt_qty_365d": ("Lượng nhập bình quân mỗi lần", "qty"),
+    "transfer_days_90d": ("Số lần chuyển ra quầy trong 90 ngày", "count"),
+    "days_since_last_transfer": ("Số ngày từ lần chuyển ra quầy gần nhất", "days"),
+    "dispensary_avg_on_hand_30d": ("Tồn quầy bình quân 30 ngày", "qty"),
+    "dispensary_min_on_hand_30d": ("Tồn quầy thấp nhất 30 ngày", "qty"),
+    "days_since_last_stockout": ("Số ngày từ lần quầy hết hàng gần nhất", "days"),
+    "dispensary_stockout_days_365d": ("Số ngày quầy hết hàng trong 365 ngày", "count"),
+}
+
+POLICY_KEYS = ("policy", "serviceLevel", "abcService", "reviewDays", "leadDays", "coverageDays",
+               "profile", "unitBudget", "pstar", "topK")
 
 
 def _fmt_vn(value, digits=1):
@@ -169,33 +218,67 @@ def _default_ui_dir():
     return Path(__file__).resolve().parents[3] / "ui"
 
 
+def _read_report(path):
+    """`{"ok": true, "result": {...}}` written by the CLI, or None."""
+    if not path:
+        return None
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw.get("result") if isinstance(raw, dict) and "result" in raw else raw
+
+
+def _clean(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
 class DSSWebApp:
     """Holds shared service, decision store, snapshot cache and static UI path."""
 
-    def __init__(self, service, store, ui_dir=None, evaluation_path=None):
+    def __init__(self, service, store, ui_dir=None, evaluation_path=None, simulation_path=None):
         self.service = service
         self.store = store
         self.ui_dir = Path(ui_dir) if ui_dir else _default_ui_dir()
         self.evaluation_path = Path(evaluation_path) if evaluation_path else None
+        self.simulation_path = Path(simulation_path) if simulation_path else None
         self._cache = {}  # date -> (snapshot, scores)
+        self._lock = threading.Lock()
 
     def _scored_snapshot(self, analysis_date):
         key = str(as_date(analysis_date))
-        if key not in self._cache:
-            snapshot = self.service.reader.snapshot(key)
-            scores = self.service.scores(snapshot)
-            self._cache[key] = (snapshot, scores)
-        return self._cache[key]
+        with self._lock:
+            if key not in self._cache:
+                snapshot = self.service.reader.snapshot(key)
+                scores = self.service.scores(snapshot)
+                self._cache[key] = (snapshot, scores)
+            return self._cache[key]
+
+    def evaluation(self):
+        report = _read_report(self.evaluation_path)
+        if not report or "aggregate" not in report:
+            return None
+        per_date = []
+        for d in report.get("per_date", []):
+            risk = d.get("risk") or {}
+            per_date.append({"date": d.get("date"), "status": d.get("status"),
+                             "precision": _clean(risk.get("precision_at_k")), "auc": _clean(risk.get("roc_auc")),
+                             "events": risk.get("events"), "cohort": risk.get("cohort")})
+        agg = {k: _clean(v) for k, v in report["aggregate"].items()}
+        return {"horizon_days": report.get("horizon_days"), "target": report.get("risk_target"),
+                "aggregate": agg, "per_date": per_date}
+
+    def simulation(self):
+        report = _read_report(self.simulation_path)
+        if not report or "policies" not in report:
+            return None
+        return report
 
     def meta(self):
         version, end = self.service.reader.data_version()
         m = self.service.risk_model.manifest
-        evaluation = None
-        if self.evaluation_path and self.evaluation_path.exists():
-            try:
-                evaluation = json.loads(self.evaluation_path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                evaluation = None
         return {
             "mode": "live",
             "data_version": version,
@@ -204,7 +287,52 @@ class DSSWebApp:
             "model_version": self.service.risk_model.version,
             "risk_target": self.service.risk_model.target,
             "horizon_days": self.service.risk_model.horizon_days or 14,
-            "evaluation": evaluation,
+            "evaluation": self.evaluation(),
+        }
+
+    def context(self, analysis_date=None):
+        """The environment every page shows: pharmacy, data, models and current policy."""
+        meta = self.meta()
+        date = str(as_date(analysis_date or meta["max_date"]))
+        snapshot, _ = self._scored_snapshot(date)
+        m = self.service.risk_model.manifest
+        start = None
+        data_start = getattr(self.service.reader, "data_start", None)
+        if data_start:
+            try:
+                start = str(data_start())
+            except MMSError:
+                start = None
+        evaluation = meta["evaluation"]
+        return {
+            "analysis_date": date,
+            "pharmacy": {
+                "name": "Nhà thuốc bán lẻ có một điểm bán",
+                "locations": [
+                    {"name": "Quầy bán", "role": "Nơi khách mua thuốc, mọi giao dịch đều đi qua máy POS"},
+                    {"name": "Kho sau", "role": "Nơi giữ hàng dự trữ, được chuyển ra quầy khi quầy sắp hết"},
+                ],
+                "supplier_lead_days": 2,
+            },
+            "data": {
+                "sources": ["Hoá đơn bán hàng POS", "Sổ kho ghi nhận nhập hàng, chuyển kho, kiểm kê và trả hàng"],
+                "start_date": start,
+                "end_date": meta["max_date"],
+                "data_version": meta["data_version"],
+                "active_skus": len(snapshot.rows),
+                "refresh": "Nạp lại khi có file xuất mới từ phần mềm nhà thuốc, rồi chạy dbt",
+            },
+            "model": {
+                "version": meta["model_version"],
+                "target": meta["risk_target"],
+                "label": m.get("label_definition"),
+                "horizon_days": meta["horizon_days"],
+                "trained_until": m.get("supervised_data_cutoff"),
+                "training_rows": m.get("training_rows"),
+                "evaluation": evaluation["aggregate"] if evaluation else None,
+                "evaluated_dates": (evaluation["aggregate"].get("evaluated_dates") if evaluation else None),
+            },
+            "policy": self.store.policy(),
         }
 
     def run_plan(self, payload):
@@ -233,6 +361,144 @@ class DSSWebApp:
             "points": self.service.reader.sku_history(sku_id, analysis_date, days=days),
         }
 
+    def explain_sku(self, sku_id, analysis_date):
+        """What the risk model itself reacts to for one product (see RiskModel.explain)."""
+        snapshot, scores = self._scored_snapshot(analysis_date)
+        index = {r.sku_id: i for i, r in enumerate(snapshot.rows)}
+        if sku_id not in index:
+            raise MMSError(f"{sku_id} is not active on {analysis_date}")
+        explain = getattr(self.service.risk_model, "explain", None)
+        if explain is None:
+            return {"available": False, "score": scores[index[sku_id]]}
+        result = explain(snapshot.rows[index[sku_id]], snapshot.rows)
+        for e in result["effects"]:
+            label, kind = FEATURE_INFO.get(e["feature"], (e["feature"], "number"))
+            e.update(label=label, kind=kind, median=_clean(e["median"]))
+        return {"available": True, "sku": sku_id, "date": str(snapshot.analysis_date), **result}
+
+    def counter_view(self, analysis_date, shelf_days=7):
+        """Shelf refills from the storeroom, and empty shelves with nothing in the back."""
+        shelf_days = max(1.0, min(30.0, float(shelf_days)))
+        snapshot, scores = self._scored_snapshot(analysis_date)
+        done = {}
+        for t in self.store.transfers(limit=500, analysis_date=snapshot.analysis_date):
+            done.setdefault(t["sku_id"], []).append(t)
+        transfer, no_backup = [], []
+        shelf_empty = negative_shelf = 0
+        for row, risk in zip(snapshot.rows, scores):
+            f = row.features
+            shelf = row.dispensary_stock
+            store = max(0.0, float(f.get("storeroom_on_hand_qty") or 0.0))
+            demand = row.daily_demand
+            shelf_dos = f.get("dispensary_days_of_supply")
+            if shelf_dos is None and demand:
+                shelf_dos = max(0.0, shelf) / demand
+            if shelf <= 0:
+                shelf_empty += 1
+            if shelf < 0:
+                negative_shelf += 1
+            base = {
+                "sku": row.sku_id, "name": row.product_name or row.sku_id, "unit": row.stock_unit,
+                "abc": row.abc_class or "C", "risk": round(risk, 4),
+                "shelf": round(shelf, 2), "storeroom": round(store, 2), "ma90": round(demand, 3),
+                "shelfDos": round(shelf_dos, 2) if shelf_dos is not None else None,
+                "stockoutDays90": int(f.get("dispensary_stockout_days_90d") or 0),
+                "daysSinceTransfer": _clean(f.get("days_since_last_transfer")),
+                "transferDays90": int(f.get("transfer_days_90d") or 0),
+                "transferQty30": _clean(f.get("transfer_to_dispensary_qty_30d")),
+                "negativeShelf": shelf < 0,
+                "revenuePerDay": round((row.revenue_90d or 0.0) / 90, 2),
+                "done": done.get(row.sku_id, []),
+            }
+            short = shelf <= 0 or (shelf_dos is not None and shelf_dos < shelf_days)
+            if store > 0 and short and demand > 0:
+                need = demand * shelf_days - max(shelf, 0.0)
+                qty = min(store, max(1.0, math.ceil(need)))
+                transfer.append({**base, "suggested": qty, "targetShelf": round(demand * shelf_days, 1)})
+            elif store <= 0 and shelf <= 0 and demand > 0:
+                no_backup.append(base)
+        # Empty shelves first, the ones losing the most sales per day on top; then shelves that run
+        # out soonest, ties broken by the model's shortfall risk.
+        transfer.sort(key=lambda r: (0, -r["revenuePerDay"], -r["risk"]) if r["shelf"] <= 0
+                      else (1, r["shelfDos"] if r["shelfDos"] is not None else 0, -r["risk"]))
+        no_backup.sort(key=lambda r: (-r["revenuePerDay"], -r["risk"]))
+        return {
+            "date": str(snapshot.analysis_date),
+            "shelfDays": shelf_days,
+            "summary": {"active": len(snapshot.rows), "transfer": len(transfer), "noBackup": len(no_backup),
+                        "shelfEmpty": shelf_empty, "negativeShelf": negative_shelf,
+                        "doneToday": sum(len(v) for v in done.values())},
+            "transfer": transfer,
+            "noBackup": no_backup[:60],
+        }
+
+    def save_transfers(self, payload, user):
+        date = str(as_date(payload["date"]))
+        lines = payload.get("lines") or []
+        count = self.store.save_transfers(date, user["u"], lines)
+        return {"saved": count}
+
+    def owner_overview(self, analysis_date):
+        snapshot, scores = self._scored_snapshot(analysis_date)
+        horizon = self.service.risk_model.horizon_days or 14
+        by_abc = {k: {"skus": 0, "highRisk": 0, "stockValue": 0.0, "revenue90": 0.0, "revenueAtRisk": 0.0,
+                     "revenueHighRisk": 0.0}
+                  for k in ("A", "B", "C")}
+        stock_value = revenue_at_risk = revenue_high_risk = 0.0
+        high = mid = shelf_empty = transfer = 0
+        top = []
+        for row, risk in zip(snapshot.rows, scores):
+            cls = by_abc[row.abc_class or "C"]
+            value = max(0.0, row.available_stock) * (row.unit_value or 0.0)
+            at_risk = risk * (row.revenue_90d or 0.0) / 90 * horizon
+            cls["skus"] += 1
+            cls["stockValue"] += value
+            cls["revenue90"] += row.revenue_90d or 0.0
+            cls["revenueAtRisk"] += at_risk
+            stock_value += value
+            revenue_at_risk += at_risk
+            if risk >= 0.6:
+                high += 1
+                cls["highRisk"] += 1
+                # Observed sales rate of high-risk products over the horizon: a fact, not an expected loss.
+                normal = (row.revenue_90d or 0.0) / 90 * horizon
+                cls["revenueHighRisk"] += normal
+                revenue_high_risk += normal
+            elif risk >= 0.3:
+                mid += 1
+            shelf_empty += row.dispensary_stock <= 0
+            transfer += "transfer_from_storeroom" in row.flags
+            top.append((at_risk, row, risk))
+        top.sort(key=lambda t: -t[0])
+        sessions = []
+        for s in self.store.sessions()[:10]:
+            sessions.append({"session_id": s["session_id"], "analysis_date": s["analysis_date"],
+                             "created_at": s["created_at"], "approved": s["approved"],
+                             "created_by": s.get("created_by")})
+        return {
+            "date": str(snapshot.analysis_date),
+            "horizonDays": horizon,
+            "kpis": {"active": len(snapshot.rows), "highRisk": high, "midRisk": mid, "stockValue": stock_value,
+                     "revenueAtRisk": revenue_at_risk, "revenueHighRisk": revenue_high_risk, "shelfEmpty": shelf_empty, "transfer": transfer},
+            "byAbc": by_abc,
+            "topRevenueAtRisk": [{"sku": r.sku_id, "name": r.product_name or r.sku_id, "abc": r.abc_class or "C",
+                                  "risk": round(risk, 3), "revenueAtRisk": v,
+                                  "revenuePerDay": round((r.revenue_90d or 0.0) / 90, 2),
+                                  "dos": round(r.days_of_supply, 1) if r.days_of_supply is not None else None}
+                                 for v, r, risk in top[:8]],
+            "evaluation": self.evaluation(),
+            "simulation": self.simulation(),
+            "sessions": sessions,
+            "transfers": self.store.transfers(limit=15),
+            "policy": self.store.policy(),
+        }
+
+    def set_policy(self, payload, user):
+        settings = {k: payload[k] for k in POLICY_KEYS if k in payload}
+        # Validate through the same parser the plan uses.
+        _parse_config({**settings, "date": self.meta()["max_date"]})
+        return self.store.set_policy(settings, user["u"], payload.get("note", ""))
+
     def list_sessions(self):
         out = []
         for s in self.store.sessions()[:10]:
@@ -249,6 +515,7 @@ class DSSWebApp:
                 "approved": s["approved"],
                 "units": units,
                 "value": value,
+                "createdBy": s.get("created_by"),
             })
         return {"sessions": out}
 
@@ -270,7 +537,7 @@ class DSSWebApp:
             })
         return {"session_id": session_id, "config": plan_json.get("config", {}), "rows": rows}
 
-    def save_decisions(self, payload):
+    def save_decisions(self, payload, user=None):
         cfg = _parse_config(payload["config"])
         snapshot, scores = self._scored_snapshot(cfg.analysis_date)
         plan = build_plan(snapshot, cfg, scores, self.service._metadata(snapshot))
@@ -281,34 +548,83 @@ class DSSWebApp:
             status = d.get("status", "pending")
             qty = int(d.get("qty", item.allocated_qty)) if status == "approved" else None
             decisions.append(Decision(item.sku_id, status, qty, str(d.get("note", ""))))
-        session_id = self.store.save(plan, decisions)
+        session_id = self.store.save(plan, decisions, created_by=user["u"] if user else None)
         return {"session_id": session_id, "approved": sum(d.status == "approved" for d in decisions)}
 
 
-def create_server(service, store, ui_dir=None, host="127.0.0.1", port=8502, evaluation_path=None):
-    app = DSSWebApp(service, store, ui_dir=ui_dir, evaluation_path=evaluation_path)
+PAGES = {"/purchaser": "index.html", "/counter": "counter.html", "/owner": "owner.html"}
+PUBLIC_API = {"/api/login", "/api/logout"}
+
+
+class _LoginThrottle:
+    """At most 5 failed sign-ins per client address in 5 minutes."""
+
+    def __init__(self, limit=5, window=300):
+        self.limit, self.window, self._fails, self._lock = limit, window, {}, threading.Lock()
+
+    def blocked(self, key):
+        now = time.time()
+        with self._lock:
+            fails = [t for t in self._fails.get(key, []) if now - t < self.window]
+            self._fails[key] = fails
+            return len(fails) >= self.limit
+
+    def fail(self, key):
+        with self._lock:
+            self._fails.setdefault(key, []).append(time.time())
+
+    def reset(self, key):
+        with self._lock:
+            self._fails.pop(key, None)
+
+
+def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=8502, evaluation_path=None,
+                  simulation_path=None, signer=None):
+    app = DSSWebApp(service, store, ui_dir=ui_dir, evaluation_path=evaluation_path,
+                    simulation_path=simulation_path)
+    signer = signer or SessionSigner()
+    throttle = _LoginThrottle()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             return  # Keep server stdout clean
 
-        def _send_json(self, data, status=HTTPStatus.OK):
+        def _send_json(self, data, status=HTTPStatus.OK, headers=()):
             body = json.dumps(data, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in headers:
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
+        def _redirect(self, location):
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def _read_json(self):
+            if "application/json" not in (self.headers.get("Content-Type") or ""):
+                raise MMSError("Requests must send JSON")
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
             return json.loads(raw.decode("utf-8"))
 
-        def _serve_static(self, rel_path):
-            target = (app.ui_dir / (rel_path or "index.html")).resolve()
+        def _session(self):
+            cookie = SimpleCookie(self.headers.get("Cookie") or "")
+            morsel = cookie.get(COOKIE)
+            payload = signer.verify(morsel.value) if morsel else None
+            if payload and users.get(payload["u"]) is None:
+                return None
+            return payload
+
+        def _serve_file(self, rel_path):
+            target = (app.ui_dir / rel_path).resolve()
             root = app.ui_dir.resolve()
-            if root not in target.parents and target != root:
+            if root not in target.parents:
                 self.send_error(HTTPStatus.FORBIDDEN)
                 return
             if not target.is_file():
@@ -319,45 +635,130 @@ def create_server(service, store, ui_dir=None, host="127.0.0.1", port=8502, eval
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", f"{mime or 'application/octet-stream'}; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            if target.suffix == ".html":
+                self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
 
+        def _require(self, session, permission):
+            if session is None:
+                self._send_json({"error": "Phiên đăng nhập đã hết, vui lòng đăng nhập lại"},
+                                HTTPStatus.UNAUTHORIZED)
+                return False
+            if not allowed(session["r"], permission):
+                self._send_json({"error": f"Vai trò {ROLES[session['r']]} không dùng được chức năng này"},
+                                HTTPStatus.FORBIDDEN)
+                return False
+            return True
+
         def do_GET(self):
             parsed = urlparse(self.path)
-            path = parsed.path
+            path = parsed.path.rstrip("/") or "/"
+            qs = parse_qs(parsed.query)
+            session = self._session()
             try:
-                if path == "/api/meta":
-                    self._send_json(app.meta())
+                if not path.startswith("/api/"):
+                    if path in ("/login", "/login.html"):
+                        if session:
+                            self._redirect(HOME[session["r"]])
+                        else:
+                            self._serve_file("login.html")
+                    elif path == "/" or path.endswith(".html"):
+                        self._redirect(HOME[session["r"]] if session else "/login")
+                    elif path in PAGES:
+                        if session is None:
+                            self._redirect("/login")
+                        elif HOME[session["r"]] != path:
+                            self._redirect(HOME[session["r"]])
+                        else:
+                            self._serve_file(PAGES[path])
+                    else:
+                        self._serve_file(path.lstrip("/"))
+                    return
+
+                date_str = qs.get("date", [None])[0]
+                if path == "/api/me":
+                    if self._require(session, "meta"):
+                        self._send_json(users.get(session["u"]).public())
+                elif path == "/api/meta":
+                    if self._require(session, "meta"):
+                        self._send_json(app.meta())
+                elif path == "/api/context":
+                    if self._require(session, "context"):
+                        self._send_json(app.context(date_str))
+                elif path == "/api/policy":
+                    if self._require(session, "policy_read"):
+                        self._send_json({"policy": app.store.policy()})
                 elif path == "/api/sessions":
-                    self._send_json(app.list_sessions())
+                    if self._require(session, "sessions"):
+                        self._send_json(app.list_sessions())
                 elif path.startswith("/api/sessions/"):
-                    session_id = unquote(path[len("/api/sessions/"):])
-                    self._send_json(app.load_session(session_id))
+                    if self._require(session, "sessions"):
+                        self._send_json(app.load_session(unquote(path[len("/api/sessions/"):])))
                 elif path.startswith("/api/sku/") and path.endswith("/history"):
-                    sku_id = unquote(path[len("/api/sku/"):-len("/history")])
-                    qs = parse_qs(parsed.query)
-                    date_str = qs.get("date", [None])[0]
-                    days = int(qs.get("days", ["90"])[0])
-                    if not date_str:
-                        raise MMSError("Missing required query parameter: date")
-                    self._send_json(app.sku_history(sku_id, date_str, days=days))
-                elif path.startswith("/api/"):
-                    self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+                    if self._require(session, "history"):
+                        sku_id = unquote(path[len("/api/sku/"):-len("/history")])
+                        days = int(qs.get("days", ["90"])[0])
+                        if not date_str:
+                            raise MMSError("Missing required query parameter: date")
+                        self._send_json(app.sku_history(sku_id, date_str, days=days))
+                elif path.startswith("/api/sku/") and path.endswith("/explain"):
+                    if self._require(session, "explain"):
+                        if not date_str:
+                            raise MMSError("Missing required query parameter: date")
+                        sku_id = unquote(path[len("/api/sku/"):-len("/explain")])
+                        self._send_json(app.explain_sku(sku_id, date_str))
+                elif path == "/api/counter":
+                    if self._require(session, "counter"):
+                        date = date_str or app.meta()["max_date"]
+                        self._send_json(app.counter_view(date, float(qs.get("shelfDays", ["7"])[0])))
+                elif path == "/api/owner/overview":
+                    if self._require(session, "owner"):
+                        self._send_json(app.owner_overview(date_str or app.meta()["max_date"]))
                 else:
-                    self._serve_static(path.lstrip("/"))
+                    self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
             except (MMSError, ValueError, KeyError) as exc:
                 self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
         def do_POST(self):
             path = urlparse(self.path).path
+            session = self._session()
             try:
                 payload = self._read_json()
-                if path == "/api/plan":
-                    self._send_json(app.run_plan(payload))
+                if path == "/api/login":
+                    client = self.client_address[0]
+                    if throttle.blocked(client):
+                        self._send_json({"error": "Sai mật khẩu quá nhiều lần, thử lại sau 5 phút"},
+                                        HTTPStatus.TOO_MANY_REQUESTS)
+                        return
+                    user = users.authenticate(payload.get("username"), payload.get("password"))
+                    if user is None:
+                        throttle.fail(client)
+                        self._send_json({"error": "Tên đăng nhập hoặc mật khẩu không đúng"},
+                                        HTTPStatus.UNAUTHORIZED)
+                        return
+                    throttle.reset(client)
+                    cookie = (f"{COOKIE}={signer.issue(user)}; Path=/; HttpOnly; SameSite=Strict; "
+                              f"Max-Age={SESSION_SECONDS}")
+                    self._send_json(user.public(), headers=[("Set-Cookie", cookie)])
+                elif path == "/api/logout":
+                    self._send_json({"ok": True}, headers=[
+                        ("Set-Cookie", f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")])
+                elif path == "/api/plan":
+                    if self._require(session, "plan"):
+                        self._send_json(app.run_plan(payload))
                 elif path == "/api/compare":
-                    self._send_json(app.run_compare(payload))
+                    if self._require(session, "compare"):
+                        self._send_json(app.run_compare(payload))
                 elif path == "/api/decisions":
-                    self._send_json(app.save_decisions(payload), HTTPStatus.CREATED)
+                    if self._require(session, "decisions"):
+                        self._send_json(app.save_decisions(payload, session), HTTPStatus.CREATED)
+                elif path == "/api/transfers":
+                    if self._require(session, "transfers"):
+                        self._send_json(app.save_transfers(payload, session), HTTPStatus.CREATED)
+                elif path == "/api/policy":
+                    if self._require(session, "policy_write"):
+                        self._send_json({"policy": app.set_policy(payload, session)}, HTTPStatus.CREATED)
                 else:
                     self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
             except (MMSError, ValueError, KeyError, json.JSONDecodeError) as exc:
@@ -366,16 +767,30 @@ def create_server(service, store, ui_dir=None, host="127.0.0.1", port=8502, eval
     return ThreadingHTTPServer((host, int(port)), Handler)
 
 
+DEMO_USERS = Path(__file__).resolve().parents[3] / "config" / "mms-users.demo.json"
+
+
 def serve(host="127.0.0.1", port=8502, ui_dir=None):
-    """Start the Explainable DSS web server using MMS environment variables."""
+    """Start the Explainable DSS web server using MMS environment variables.
+
+    MMS_USERS_PATH      users JSON (inventory-mms add-user); defaults to the demo accounts
+    MMS_SECRET_KEY      signs session cookies; a random key logs everyone out on restart
+    MMS_EVALUATION_PATH backtest JSON (inventory-mms backtest > file)
+    MMS_SIMULATION_PATH policy replay JSON (inventory-mms simulate-policy > file)
+    """
     from .service import MMSService
 
     service = MMSService.from_env()
     db_path = Path(os.getenv("MMS_DECISIONS_PATH", "reports/mms-decisions.sqlite"))
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    eval_path = os.getenv("MMS_EVALUATION_PATH")
-    server = create_server(service, DecisionStore(db_path), ui_dir=ui_dir, host=host, port=port,
-                           evaluation_path=eval_path)
+    users_path = os.getenv("MMS_USERS_PATH")
+    if not users_path:
+        users_path = DEMO_USERS
+        print(f"Chưa đặt MMS_USERS_PATH: đang dùng tài khoản demo trong {DEMO_USERS}", flush=True)
+    server = create_server(service, DecisionStore(db_path), UserStore(users_path), ui_dir=ui_dir, host=host,
+                           port=port, evaluation_path=os.getenv("MMS_EVALUATION_PATH"),
+                           simulation_path=os.getenv("MMS_SIMULATION_PATH"),
+                           signer=SessionSigner(os.getenv("MMS_SECRET_KEY")))
     print(f"Pharmacy DSS UI đang chạy tại http://{host}:{port} (Ctrl+C để dừng)", flush=True)
     try:
         server.serve_forever()

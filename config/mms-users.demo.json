@@ -1,0 +1,23 @@
+{
+  "_note": "Tài khoản demo cho môi trường chạy thử trên máy cá nhân. Mật khẩu demo: muahang / muahang@2025, quay / quay@2025, chunhathuoc / chunhathuoc@2025. Khi dùng thật, tạo file riêng bằng `inventory-mms add-user --users config/mms-users.json ...` và đặt MMS_USERS_PATH trỏ tới file đó.",
+  "users": [
+    {
+      "username": "muahang",
+      "display_name": "Lan",
+      "role": "purchaser",
+      "password_hash": "pbkdf2_sha256$200000$698b6f7d46945b0cf19544210de00f6c$4a6cd8501603e22bd23c06999c2cfb201533eeb2e7b40adb394f82afa1630eb4"
+    },
+    {
+      "username": "quay",
+      "display_name": "Minh",
+      "role": "counter",
+      "password_hash": "pbkdf2_sha256$200000$724cfc601632f64ba6a61e40f380bab5$44cbcc4b9619dc6536caf3aaaca933e4c87cb91939386fff5c10daa092d163c4"
+    },
+    {
+      "username": "chunhathuoc",
+      "display_name": "Hà",
+      "role": "owner",
+      "password_hash": "pbkdf2_sha256$200000$62e483fcb08a170c1f332658a1a5388e$51c4336614458636ed41224f4d10b8380e6e21d502408845db5cb8d34b122835"
+    }
+  ]
+}

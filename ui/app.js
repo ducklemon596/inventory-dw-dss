@@ -1,223 +1,4 @@
-/* Pharmacy Inventory Explainable DSS — Interactive Prototype */
-
-const SKUS = [
-  {
-    sku: "SKU-0142",
-    name: "Paracetamol 500mg (Vỉ 10 viên)",
-    unit: "Hộp",
-    abc: "A",
-    unitPrice: 42000,
-    risk: 0.89,
-    dispensary: 5,
-    storeroom: 10,
-    ma90: 7.5,
-    std90: 4.6,
-    cv: 0.62,
-    sales7d: 129,
-    stockoutDays90: 11,
-    daysSinceReceipt: 34,
-    flags: ["demand_spike"],
-    drivers: [
-      { text: "Tồn đủ bán chỉ còn <strong>2,0 ngày</strong> (so với kỳ dự báo 14 ngày)", level: "Rất mạnh", pct: 95, color: "#dc2626" },
-      { text: "Tốc độ bán 7 ngày tăng <strong>+145%</strong> so với trung bình 90 ngày (18,4 vs 7,5 hộp/ng)", level: "Mạnh", pct: 84, color: "#ea580c" },
-      { text: "Đã hết hàng ở quầy <strong>11 ngày</strong> trong 90 ngày gần nhất", level: "Trung bình", pct: 62, color: "#d97706" },
-      { text: "<strong>34 ngày</strong> chưa có phiếu nhập hàng mới từ NCC", level: "Trung bình", pct: 55, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0208",
-    name: "Amoxicillin 500mg",
-    unit: "Hộp",
-    abc: "A",
-    unitPrice: 68000,
-    risk: 0.82,
-    dispensary: 0,
-    storeroom: 48,
-    ma90: 5.2,
-    std90: 2.3,
-    cv: 0.44,
-    sales7d: 39,
-    stockoutDays90: 6,
-    daysSinceReceipt: 18,
-    flags: ["dispensary_empty", "transfer_from_storeroom"],
-    drivers: [
-      { text: "Quầy bán hiện <strong>đã hết hàng (0 hộp)</strong>, nhưng kho sau vẫn còn <strong>48 hộp</strong>", level: "Gốc rễ nội bộ", pct: 92, color: "#2563eb" },
-      { text: "Tổng tồn toàn nhà thuốc vẫn đủ bán <strong>9,2 ngày</strong>", level: "Theo dõi", pct: 48, color: "#2563eb" },
-      { text: "Đã hết hàng ở quầy <strong>6 ngày</strong> trong 90 ngày qua do chậm chuyển kho", level: "Trung bình", pct: 58, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0091",
-    name: "Omeprazole 20mg",
-    unit: "Hộp",
-    abc: "A",
-    unitPrice: 54000,
-    risk: 0.85,
-    dispensary: 3,
-    storeroom: 0,
-    ma90: 4.8,
-    std90: 2.9,
-    cv: 0.60,
-    sales7d: 38,
-    stockoutDays90: 9,
-    daysSinceReceipt: 29,
-    flags: [],
-    drivers: [
-      { text: "Cả quầy và kho sau chỉ còn <strong>3 hộp</strong> (đủ bán 0,6 ngày)", level: "Rất mạnh", pct: 96, color: "#dc2626" },
-      { text: "Độ biến động nhu cầu cao (<strong>CV = 0,60</strong>) làm tăng nguy cơ thiếu đột ngột", level: "Mạnh", pct: 74, color: "#ea580c" },
-      { text: "<strong>29 ngày</strong> chưa có lần nhập mới", level: "Trung bình", pct: 60, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0315",
-    name: "Cetirizine 10mg",
-    unit: "Hộp",
-    abc: "B",
-    unitPrice: 28000,
-    risk: 0.78,
-    dispensary: 8,
-    storeroom: 4,
-    ma90: 6.0,
-    std90: 4.1,
-    cv: 0.68,
-    sales7d: 96,
-    stockoutDays90: 7,
-    daysSinceReceipt: 24,
-    flags: ["demand_spike"],
-    drivers: [
-      { text: "Cầu 7 ngày gần nhất tăng <strong>+128%</strong> do mùa dị ứng", level: "Rất mạnh", pct: 90, color: "#dc2626" },
-      { text: "Tồn hiện có <strong>12 hộp</strong> chỉ đủ bán 2,0 ngày theo tốc độ MA90", level: "Mạnh", pct: 80, color: "#ea580c" },
-      { text: "Độ biến động cao (<strong>CV = 0,68</strong>) đòi hỏi tồn an toàn lớn", level: "Trung bình", pct: 65, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0412",
-    name: "Metformin 500mg (Đái tháo đường)",
-    unit: "Hộp",
-    abc: "A",
-    unitPrice: 76000,
-    risk: 0.74,
-    dispensary: 14,
-    storeroom: 6,
-    ma90: 5.5,
-    std90: 1.9,
-    cv: 0.35,
-    sales7d: 40,
-    stockoutDays90: 3,
-    daysSinceReceipt: 21,
-    flags: [],
-    drivers: [
-      { text: "Tồn đủ bán còn <strong>3,6 ngày</strong> — thuốc mãn tính bán đều hằng ngày", level: "Mạnh", pct: 82, color: "#dc2626" },
-      { text: "Nhóm <strong>ABC hạng A</strong>, doanh thu 90 ngày cao", level: "Mạnh", pct: 72, color: "#ea580c" },
-      { text: "Chu kỳ nhập trung bình 20 ngày, đã qua <strong>21 ngày</strong>", level: "Trung bình", pct: 55, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0519",
-    name: "Azithromycin 250mg",
-    unit: "Hộp",
-    abc: "A",
-    unitPrice: 95000,
-    risk: 0.71,
-    dispensary: 6,
-    storeroom: 4,
-    ma90: 3.1,
-    std90: 2.0,
-    cv: 0.65,
-    sales7d: 26,
-    stockoutDays90: 5,
-    daysSinceReceipt: 31,
-    flags: [],
-    drivers: [
-      { text: "Tồn đủ bán còn <strong>3,2 ngày</strong>, kho sau gần cạn (4 hộp)", level: "Mạnh", pct: 80, color: "#dc2626" },
-      { text: "Đơn giá cao (nhóm A) và <strong>31 ngày</strong> chưa nhập hàng", level: "Trung bình", pct: 66, color: "#d97706" }
-    ]
-  },
-  {
-    sku: "SKU-0623",
-    name: "Vitamin C 500mg (Sủi)",
-    unit: "Tuýp",
-    abc: "B",
-    unitPrice: 35000,
-    risk: 0.66,
-    dispensary: 2,
-    storeroom: 36,
-    ma90: 4.5,
-    std90: 2.1,
-    cv: 0.47,
-    sales7d: 34,
-    stockoutDays90: 4,
-    daysSinceReceipt: 15,
-    flags: ["transfer_from_storeroom"],
-    drivers: [
-      { text: "Tồn quầy chỉ còn <strong>2 tuýp</strong> (< 1 ngày bán) nhưng kho sau còn <strong>36 tuýp</strong>", level: "Gốc rễ nội bộ", pct: 88, color: "#2563eb" },
-      { text: "Chuyển 20 tuýp từ kho sau ra quầy đủ bán thêm 4–5 ngày", level: "Gợi ý", pct: 52, color: "#2563eb" }
-    ]
-  },
-  {
-    sku: "SKU-0704",
-    name: "Oresol Bù nước điện giải",
-    unit: "Hộp",
-    abc: "B",
-    unitPrice: 24000,
-    risk: 0.62,
-    dispensary: 10,
-    storeroom: 5,
-    ma90: 4.2,
-    std90: 3.1,
-    cv: 0.74,
-    sales7d: 68,
-    stockoutDays90: 8,
-    daysSinceReceipt: 27,
-    flags: ["demand_spike"],
-    drivers: [
-      { text: "Lượng bán 7 ngày tăng <strong>+131%</strong> so với MA90", level: "Mạnh", pct: 84, color: "#ea580c" },
-      { text: "Tồn toàn kho 15 hộp chỉ đủ bán <strong>3,6 ngày</strong>", level: "Mạnh", pct: 74, color: "#dc2626" }
-    ]
-  },
-  {
-    sku: "SKU-0811",
-    name: "Nước muối sinh lý NaCl 0,9% 500ml",
-    unit: "Chai",
-    abc: "C",
-    unitPrice: 9000,
-    risk: 0.54,
-    dispensary: 18,
-    storeroom: 12,
-    ma90: 8.2,
-    std90: 3.0,
-    cv: 0.37,
-    sales7d: 61,
-    stockoutDays90: 2,
-    daysSinceReceipt: 19,
-    flags: [],
-    drivers: [
-      { text: "Tốc độ tiêu thụ cao (8,2 chai/ngày), tồn hiện có đủ bán <strong>3,7 ngày</strong>", level: "Trung bình", pct: 68, color: "#d97706" },
-      { text: "Thuộc <strong>nhóm C</strong> (giá trị đơn vị thấp) nên ưu tiên sau nhóm A/B khi giới hạn ngân sách", level: "Lưu ý MB4", pct: 45, color: "#64748b" }
-    ]
-  },
-  {
-    sku: "SKU-0945",
-    name: "Băng cá nhân Urgo (Hộp 100 miếng)",
-    unit: "Hộp",
-    abc: "C",
-    unitPrice: 32000,
-    risk: 0.43,
-    dispensary: 7,
-    storeroom: 8,
-    ma90: 2.6,
-    std90: 1.4,
-    cv: 0.54,
-    sales7d: 19,
-    stockoutDays90: 1,
-    daysSinceReceipt: 26,
-    flags: [],
-    drivers: [
-      { text: "Tồn kho đủ bán <strong>5,8 ngày</strong>, rủi ro ở mức trung bình", level: "Trung bình", pct: 52, color: "#d97706" },
-      { text: "26 ngày chưa nhập bổ sung", level: "Thấp", pct: 38, color: "#64748b" }
-    ]
-  }
-];
+/* Purchaser page: weekly order plan with evidence for each product. Live data only. */
 
 // --- STATE ---
 const state = {
@@ -249,21 +30,11 @@ const state = {
   compareIdB: "",
   plan: [],
   decisions: {},
-  savedSessions: [
-    { date: "21/12/2025", time: "09:15", approved: 19, units: 680, value: 18400000 },
-    { date: "14/12/2025", time: "08:42", approved: 15, units: 520, value: 14100000 }
-  ]
+  savedSessions: []
 };
 
-async function apiFetch(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
-}
+// Signed-in API calls; a 401 sends the user back to the login page.
+const apiFetch = (url, options = {}) => window.DSS.api(url, options);
 
 // --- MATH HELPERS (MB3 & MB4) ---
 const Z_TABLE = { 80: 0.84, 85: 1.04, 90: 1.28, 92: 1.41, 95: 1.645, 96: 1.75, 97: 1.88, 98: 2.05, 99: 2.33 };
@@ -284,63 +55,6 @@ function approxServiceLevel(targetTotal, meanH, stdH) {
   // Logistic approximation to normal CDF
   const cdf = 1 / (1 + Math.exp(-1.702 * z));
   return Math.max(5, Math.min(99, Math.round(cdf * 100)));
-}
-
-function buildPlan(cfg) {
-  const candidates = SKUS.filter(s => s.risk >= cfg.pstar);
-
-  const ranked = [...candidates].sort((a, b) => {
-    if (cfg.profile === "RiskFirst") return b.risk - a.risk;
-    if (cfg.profile === "RevenueAtRisk") {
-      return (b.risk * b.ma90 * 90 * b.unitPrice) - (a.risk * a.ma90 * 90 * a.unitPrice);
-    }
-    const dosA = (a.dispensary + a.storeroom) / a.ma90;
-    const dosB = (b.dispensary + b.storeroom) / b.ma90;
-    return dosA - dosB;
-  }).slice(0, cfg.topK);
-
-  let remaining = cfg.unitBudget > 0 ? cfg.unitBudget : null;
-
-  return ranked.map((s, idx) => {
-    const avail = s.dispensary + s.storeroom;
-    const dos = avail / s.ma90;
-    let target = 0, meanDemand = 0, safetyStock = 0, slUsed = null, suggested = 0;
-
-    if (cfg.policy === "coverage") {
-      meanDemand = cfg.coverageDays * s.ma90;
-      target = meanDemand;
-      suggested = Math.max(0, Math.ceil(target - avail));
-    } else {
-      const horizon = cfg.reviewDays + cfg.leadDays;
-      slUsed = cfg.abcService ? ABC_SL[s.abc] : cfg.serviceLevel;
-      meanDemand = s.ma90 * horizon;
-      const stdH = Math.sqrt(horizon) * s.std90;
-      safetyStock = Math.max(0, getZ(slUsed) * stdH);
-      target = meanDemand + safetyStock;
-      suggested = Math.max(0, Math.ceil(target - avail));
-    }
-
-    // If storeroom already covers shelf well, note it cleanly
-    let allocated = suggested;
-    if (remaining !== null) {
-      allocated = Math.min(suggested, remaining);
-      remaining -= allocated;
-    }
-
-    return {
-      ...s,
-      rank: idx + 1,
-      available: avail,
-      dos,
-      meanDemand: Math.round(meanDemand),
-      safetyStock: Math.round(safetyStock),
-      targetLevel: Math.round(target),
-      slUsed,
-      suggested,
-      allocated,
-      cut: allocated < suggested
-    };
-  });
 }
 
 function fmtNum(n, digits = 0) {
@@ -372,9 +86,8 @@ function showToast(msg) {
 function syncDecisionsFromPlan() {
   state.plan.forEach(item => {
     if (!state.decisions[item.sku]) {
-      const demoAutoApprove = !state.live && item.rank <= 3 && item.allocated > 0;
       state.decisions[item.sku] = {
-        status: demoAutoApprove ? "approved" : "pending",
+        status: "pending",
         qty: item.allocated,
         note: ""
       };
@@ -413,10 +126,10 @@ function renderTriagePills() {
   const c = getTriageCounts();
   const defs = [
     { id: "all", label: "Tất cả", count: c.all },
-    { id: "urgent", label: "🔴 Cần mua gấp", count: c.urgent },
-    { id: "transfer", label: "🔵 Chuyển từ kho sau", count: c.transfer },
-    { id: "spike", label: "🟠 Cầu đột biến", count: c.spike },
-    { id: "cut", label: "✂️ Bị cắt ngân sách", count: c.cut }
+    { id: "urgent", label: "Cần mua gấp", count: c.urgent },
+    { id: "transfer", label: "Lấy từ kho sau", count: c.transfer },
+    { id: "spike", label: "Bán tăng đột biến", count: c.spike },
+    { id: "cut", label: "Bị cắt do giới hạn", count: c.cut }
   ];
 
   const container = document.getElementById("triagePills");
@@ -453,79 +166,54 @@ function renderTable() {
   const tbody = document.getElementById("proposalTableBody");
 
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:32px;color:#64748b;">Không có sản phẩm nào khớp bộ lọc hiện tại.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:#64748b;">Không có mã nào khớp bộ lọc này.</td></tr>`;
     updateSummaryCounters();
     return;
   }
 
   tbody.innerHTML = rows.map(item => {
     const dec = state.decisions[item.sku] || { status: "pending", qty: item.allocated, note: "" };
-    const riskCls = item.risk >= 0.6 ? "risk-high" : item.risk >= 0.3 ? "risk-med" : "risk-low";
-    const riskColor = item.risk >= 0.6 ? "#dc2626" : item.risk >= 0.3 ? "#d97706" : "#94a3b8";
-    const shelfPct = item.available > 0 ? Math.round((item.dispensary / item.available) * 100) : 0;
-    const storePct = item.available > 0 ? 100 - shelfPct : 0;
-
-    const flagBadges = [];
-    if (item.flags.includes("dispensary_empty")) flagBadges.push(`<span class="badge badge-danger">Quầy đã hết</span>`);
-    if (item.flags.includes("transfer_from_storeroom")) flagBadges.push(`<span class="badge badge-info">Chuyển kho được</span>`);
-    if (item.flags.includes("demand_spike")) flagBadges.push(`<span class="badge badge-warn">Cầu đột biến</span>`);
-
+    const lvl = window.DSS.riskLevel(item.risk);
+    const empty = item.dispensary <= 0;
+    let reason = "";
+    if (item.flags.includes("transfer_from_storeroom")) reason = `<span class="reason-text text-warn">Lấy từ kho sau trước</span>`;
+    else if (empty) reason = `<span class="reason-text text-danger">Quầy trống</span>`;
+    else if (item.flags.includes("demand_spike")) reason = `<span class="reason-text text-warn">Bán tăng đột biến</span>`;
+    const rowCls = [state.selectedSku === item.sku ? "row-selected" : "", empty ? "now-empty" : item.dos <= 3 ? "now-low" : ""].join(" ");
     const qtyHtml = item.cut
-      ? `<span style="color:#94a3b8;text-decoration:line-through;">${item.suggested}</span> → <span class="qty-cut">${item.allocated}</span>`
-      : `<span class="qty-normal">${item.allocated}</span>`;
+      ? `<s class="muted">${item.suggested}</s> ${item.allocated}`
+      : `${item.allocated}`;
 
     return `
-      <tr class="${state.selectedSku === item.sku ? "row-selected" : ""}" data-sku="${item.sku}">
-        <td><strong>#${item.rank}</strong></td>
+      <tr class="${rowCls}" data-sku="${item.sku}">
+        <td class="num">${item.rank}</td>
         <td>
-          <div class="sku-name">${item.name}</div>
-          <div class="sku-meta">
-            <span>${item.sku}</span>
-            <span class="badge badge-${item.abc.toLowerCase()}">Nhóm ${item.abc}</span>
-            ${flagBadges.join("")}
-          </div>
+          <div class="sku-name">${window.DSS.esc(item.name)}</div>
+          <div class="sku-meta"><span>${item.sku} · nhóm ${item.abc}</span>${reason}</div>
+        </td>
+        <td><span class="${lvl.cls}"><strong>${fmtNum(item.risk * 100)}</strong>/100</span><div class="sku-meta">${lvl.label}</div></td>
+        <td>
+          <div><strong>${fmtNum(item.available)}</strong> ${item.unit}</div>
+          <div class="sku-meta">quầy ${fmtNum(item.dispensary)} · kho ${fmtNum(item.storeroom)}</div>
         </td>
         <td>
-          <div class="risk-cell">
-            <div class="risk-top ${riskCls}">
-              <span>${fmtNum(item.risk, 2)}</span>
-              <span style="font-size:10px;">${item.risk >= 0.6 ? "Cao" : "TB"}</span>
-            </div>
-            <div class="risk-bar">
-              <div class="risk-fill" style="width:${Math.round(item.risk * 100)}%;background:${riskColor};"></div>
-            </div>
-          </div>
+          <div><strong>${fmtNum(item.ma90, 1)}</strong> ${item.unit}</div>
+          <div class="sku-meta ${item.dos <= 3 ? "text-danger" : ""}">đủ bán ${fmtNum(item.dos, 1)} ngày</div>
         </td>
         <td>
-          <div class="stock-cell">
-            <div class="stock-total">${item.available} ${item.unit}</div>
-            <div class="stock-split-text">Quầy: ${item.dispensary} · Kho: ${item.storeroom}</div>
-            <div class="split-bar">
-              <div class="split-shelf" style="width:${shelfPct}%"></div>
-              <div class="split-store" style="width:${storePct}%"></div>
-            </div>
-          </div>
+          <div><strong>${qtyHtml}</strong> ${item.unit}</div>
+          ${item.cut ? `<div class="sku-meta text-warn">bị cắt ${item.suggested - item.allocated}</div>` : ""}
         </td>
-        <td>
-          <div><strong>${fmtNum(item.ma90, 1)}</strong> /ngày</div>
-          <div class="${item.dos <= 3 ? "dos-urgent" : "stock-split-text"}">DOS: ${fmtNum(item.dos, 1)} ngày</div>
-        </td>
-        <td>
-          <div>${qtyHtml} <span style="color:#64748b;font-size:11px;">${item.unit}</span></div>
-          ${item.cut ? `<div style="font-size:10.5px;color:#b45309;">Cắt ${item.suggested - item.allocated} đv</div>` : ""}
-        </td>
-        <td>
-          <select class="inline-select st-${dec.status}" data-sku="${item.sku}">
+        <td class="decide-cell">
+          <select class="inline-select st-${dec.status}" data-sku="${item.sku}" aria-label="Quyết định cho ${window.DSS.esc(item.name)}">
             <option value="pending" ${dec.status === "pending" ? "selected" : ""}>Chờ</option>
             <option value="approved" ${dec.status === "approved" ? "selected" : ""}>Duyệt</option>
             <option value="rejected" ${dec.status === "rejected" ? "selected" : ""}>Bỏ qua</option>
           </select>
+          <input type="number" class="inline-qty" min="0" value="${dec.qty}" data-sku="${item.sku}" aria-label="Số duyệt cho ${window.DSS.esc(item.name)}" />
         </td>
         <td>
-          <input type="number" class="inline-qty" min="0" value="${dec.qty}" data-sku="${item.sku}" />
-        </td>
-        <td>
-          <button class="evidence-btn" data-open-sku="${item.sku}">Xem lý do →</button>
+          <button class="evidence-btn" data-open-sku="${item.sku}">Lý do</button>
         </td>
       </tr>
     `;
@@ -584,43 +272,11 @@ function updateSummaryCounters() {
 }
 
 // --- SCREEN 2: SKU EVIDENCE DRAWER ---
-function generateHistorySeries(item) {
-  // Deterministic 30-point (representing 90-day 3-day buckets) realistic series
-  const pts = [];
-  const seed = item.sku.charCodeAt(item.sku.length - 1);
-  const isTransferCase = item.flags.includes("transfer_from_storeroom");
-  const isSpike = item.flags.includes("demand_spike");
-
-  for (let i = 0; i < 30; i++) {
-    const progress = i / 29;
-    const wave = Math.sin(i * 0.7 + seed) * 0.35;
-    let sales = Math.max(1, item.ma90 * (1 + wave * item.cv));
-    if (isSpike && i >= 24) sales *= 2.1;
-
-    let shelf, store;
-    if (isTransferCase) {
-      shelf = Math.max(0, Math.round(28 * (1 - progress) + Math.sin(i) * 4));
-      if (i >= 27) shelf = item.dispensary;
-      store = Math.max(item.storeroom, Math.round(item.storeroom + 15 * (1 - progress)));
-    } else {
-      const cycle = (i % 12) / 12;
-      shelf = Math.max(0, Math.round((1 - cycle) * item.ma90 * 4 + item.dispensary * progress));
-      store = Math.max(0, Math.round((1 - progress) * item.ma90 * 6 + item.storeroom));
-      if (i === 29) {
-        shelf = item.dispensary;
-        store = item.storeroom;
-      }
-    }
-
-    const receipt = !isTransferCase && (i === 6 || i === 18);
-    const stockout = shelf <= 1 && i > 10;
-    pts.push({ idx: i, shelf, store, sales, receipt, stockout });
-  }
-  return pts;
-}
-
 function renderHistorySvg(item, realPoints = null) {
-  const pts = realPoints && realPoints.length >= 2 ? realPoints : generateHistorySeries(item);
+  if (!realPoints || realPoints.length < 2) {
+    return `<p class="muted" style="padding:12px">Không có đủ lịch sử để vẽ cho mã này.</p>`;
+  }
+  const pts = realPoints;
   const W = 640, H = 172, padL = 34, padR = 12, padT = 14, padB = 22;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
@@ -700,89 +356,85 @@ async function openDrawer(sku) {
 
   const actEl = document.getElementById("drawerActionBadge");
   if (isTransfer) {
-    actEl.textContent = "🔵 Ưu tiên chuyển từ kho sau";
+    actEl.textContent = "Lấy từ kho sau trước";
     actEl.className = "badge badge-info";
   } else if (item.risk >= 0.7) {
-    actEl.textContent = "🔴 Cần đặt mua NCC";
+    actEl.textContent = "Cần mua";
     actEl.className = "badge badge-danger";
   } else {
-    actEl.textContent = "🟠 Theo dõi / bổ sung";
+    actEl.textContent = "Theo dõi";
     actEl.className = "badge badge-warn";
   }
 
   document.getElementById("drawerSubtitle").textContent =
-    `Mã: ${item.sku} · Đơn vị: ${item.unit} · Hạng #${item.rank}/${state.plan.length} (${profileLabel(state.config.profile)})`;
+    `${item.sku} · đơn vị ${item.unit} · thứ ${item.rank}/${state.plan.length} theo ${profileLabel(state.config.profile).toLowerCase()}`;
 
-  // 0. Plain-language Takeaway + MB1 -> MB2 -> MB3 -> MB4 Output Chain Summary
-  const riskLvlText = item.risk >= 0.6 ? "Cao" : item.risk >= 0.3 ? "Trung bình" : "Thấp";
-  const horizonDays = state.config.policy === "coverage" ? state.config.coverageDays : state.config.reviewDays + state.config.leadDays;
+  // What to do, in one or two sentences, before any evidence.
+  const riskLvl = window.DSS.riskLevel(item.risk);
   let actionSentence = "";
   if (isTransfer) {
-    actionSentence = `Quầy bán chỉ còn <strong>${fmtNum(item.dispensary, 0)} ${item.unit}</strong> nhưng kho sau (Storeroom) vẫn còn <strong>${fmtNum(item.storeroom, 0)} ${item.unit}</strong> → nên <strong>chuyển hàng nội bộ từ kho sau ra quầy</strong> trước khi mua mới.`;
+    actionSentence = `Quầy còn <strong>${fmtNum(item.dispensary)}</strong>, kho sau còn <strong>${fmtNum(item.storeroom)} ${item.unit}</strong>. Nhờ nhân viên quầy chuyển ra trước, chưa cần mua thêm phần này.`;
   } else if (item.suggested === 0) {
-    actionSentence = `Dù có rủi ro trong 14 ngày tới, tồn hiện có (<strong>${fmtNum(item.available, 0)} ${item.unit}</strong>) đã đủ cho chu kỳ đặt hàng <strong>${horizonDays} ngày</strong> (Target Level S = ${item.targetLevel}) → <strong>chưa cần đặt mua đợt này</strong>.`;
+    actionSentence = `Tồn hiện có <strong>${fmtNum(item.available)} ${item.unit}</strong> đã đủ đến đợt đặt sau. <strong>Chưa cần mua.</strong>`;
   } else if (item.cut) {
-    actionSentence = `Hệ thống đề xuất nhập <strong>${item.suggested} ${item.unit}</strong> (đạt mức mục tiêu ${item.targetLevel}), nhưng do <strong>giới hạn tổng đơn vị</strong> nên tạm phân bổ <strong>${item.allocated} ${item.unit}</strong> (cắt ${item.suggested - item.allocated} ${item.unit}).`;
+    actionSentence = `Nên đặt <strong>${item.suggested} ${item.unit}</strong>, nhưng giới hạn mỗi đợt chỉ còn đủ cho <strong>${item.allocated}</strong>.`;
   } else {
-    actionSentence = `Đề xuất đặt mua <strong>${item.allocated} ${item.unit}</strong> để nâng tồn lên <strong>Target Level S = ${item.targetLevel} ${item.unit}</strong>${item.slUsed ? ` (Service Level ${item.slUsed}%)` : ""}.`;
+    actionSentence = `Đặt <strong>${item.allocated} ${item.unit}</strong>.`;
   }
-
   document.getElementById("drawerTakeaway").innerHTML = `
-    <div class="takeaway-title">Tóm tắt nhanh cho người ra quyết định</div>
-    <div>
-      Sản phẩm đang bán trung bình <strong>${fmtNum(item.ma90, 1)} ${item.unit}/ngày</strong>, hiện còn <strong>${fmtNum(item.available, 0)} ${item.unit}</strong> (đủ bán ~<strong>${fmtNum(item.dos, 1)} ngày</strong>) và có nguy cơ thiếu hàng mức <strong>${riskLvlText} (${fmtNum(item.risk, 2)})</strong> trong 14 ngày tới.
-      ${actionSentence}
-    </div>
+    <div class="takeaway-title">Nên làm gì</div>
+    <div>${actionSentence} Hiện còn ${fmtNum(item.available)} ${item.unit}, bán khoảng ${fmtNum(item.ma90, 1)} mỗi ngày nên đủ bán <strong>${fmtNum(item.dos, 1)} ngày</strong>; nguy cơ thiếu trong 14 ngày tới ở mức <strong>${riskLvl.label}</strong>.</div>
   `;
 
+  const listedBy = profileLabel(state.config.profile).toLowerCase();
   document.getElementById("drawerMbChain").innerHTML = `
-    <div class="mb-node">
-      <span class="model-badge mb1" style="align-self:flex-start;">MB1 · Tốc độ bán</span>
-      <div class="mb-node-val">${fmtNum(item.ma90, 1)} ${item.unit}/ng</div>
-      <div class="mb-node-sub">DOS: ${fmtNum(item.dos, 1)} ng · CV: ${fmtNum(item.cv, 2)}</div>
+    <div class="mb-chain-lanes">
+      <div class="mb-chain-lane">
+        <div class="mb-node">
+          <span class="model-badge">MB1 · bán mỗi ngày</span>
+          <div class="mb-node-val">${fmtNum(item.ma90, 1)} ${item.unit}/ng</div>
+          <div class="mb-node-sub">đủ bán ${fmtNum(item.dos, 1)} ngày</div>
+        </div>
+        <div class="mb-chain-arrow">→</div>
+        <div class="mb-node">
+          <span class="model-badge">MB3 · nên đặt</span>
+          <div class="mb-node-val">${item.suggested} ${item.unit}</div>
+          <div class="mb-node-sub">cần có ${item.targetLevel}, đang có ${fmtNum(item.available, 0)}</div>
+        </div>
+        <div class="mb-chain-arrow">↘</div>
+      </div>
+      <div class="mb-chain-lane">
+        <div class="mb-node">
+          <span class="model-badge">MB2 · nguy cơ thiếu</span>
+          <div class="mb-node-val ${riskLvl.cls}">${fmtNum(item.risk * 100)}/100</div>
+          <div class="mb-node-sub">Trên ngưỡng ${fmtNum(state.config.pstar * 100)} nên vào danh sách</div>
+        </div>
+        <div class="mb-chain-arrow">→</div>
+        <div class="mb-node">
+          <span class="model-badge">MB4 · được đặt</span>
+          <div class="mb-node-val">${item.allocated} ${item.unit}</div>
+          <div class="mb-node-sub">thứ ${item.rank} theo ${listedBy}${item.cut ? `, bị cắt ${item.suggested - item.allocated}` : ""}</div>
+        </div>
+      </div>
     </div>
-    <div class="mb-chain-arrow">→</div>
-    <div class="mb-node">
-      <span class="model-badge mb2" style="align-self:flex-start;">MB2 · Mức rủi ro</span>
-      <div class="mb-node-val" style="color:${item.risk >= 0.6 ? "#dc2626" : "#d97706"}">${fmtNum(item.risk, 2)} (${riskLvlText})</div>
-    </div>
-    <div class="mb-chain-arrow">→</div>
-    <div class="mb-node">
-      <span class="model-badge mb3" style="align-self:flex-start;">MB3 · SL đề xuất</span>
-      <div class="mb-node-val">${item.suggested} ${item.unit}</div>
-    </div>
-    <div class="mb-chain-arrow">→</div>
-    <div class="mb-node">
-      <span class="model-badge mb4" style="align-self:flex-start;">MB4 · SL phân bổ</span>
-      <div class="mb-node-val" style="color:${item.cut ? "#b45309" : "#0f766e"}">${item.allocated} ${item.unit}</div>
-      <div class="mb-node-sub">Hạng #${item.rank} · ${item.cut ? `Cắt ${item.suggested - item.allocated}` : "Đủ 100%"}</div>
-    </div>
+    <p class="mb-chain-note">MB2 chỉ chọn mã cần xem và thứ tự. Số lượng đến từ MB1 và MB3, MB4 chia theo giới hạn.</p>
   `;
-
-  document.getElementById("drawerMb1Out").textContent =
-    `MA90: ${fmtNum(item.ma90, 2)}/ng · Std: ${fmtNum(item.std90, 2)} · DOS: ${fmtNum(item.dos, 1)} ng`;
-  document.getElementById("drawerMb2Out").textContent =
-    `Risk Score: ${fmtNum(item.risk, 2)} (${riskLvlText})`;
-  document.getElementById("drawerMb3Out").textContent =
-    `Đề xuất: ${item.suggested} ${item.unit}`;
-  document.getElementById("drawerMb4Out").textContent =
-    `Hạng #${item.rank} · Phân bổ: ${item.allocated} ${item.unit}`;
 
   // 1. History chart & mini KPIs
   const receiptText = item.daysSinceReceipt != null ? `${item.daysSinceReceipt} ngày trước` : "Chưa ghi nhận";
   document.getElementById("drawerMiniKpis").innerHTML = `
-    <div class="mini-kpi"><div class="mini-kpi-label">Tồn ở quầy bán</div><div class="mini-kpi-val">${fmtNum(item.dispensary, 0)} ${item.unit}</div></div>
-    <div class="mini-kpi"><div class="mini-kpi-label">Tồn ở kho sau</div><div class="mini-kpi-val">${fmtNum(item.storeroom, 0)} ${item.unit}</div></div>
-    <div class="mini-kpi"><div class="mini-kpi-label">Dự kiến đủ bán</div><div class="mini-kpi-val ${item.dos <= 3 ? "dos-urgent" : ""}">${fmtNum(item.dos, 1)} ngày</div></div>
-    <div class="mini-kpi"><div class="mini-kpi-label">Lần nhập gần nhất</div><div class="mini-kpi-val">${receiptText}</div></div>
+    <div class="mini-kpi"><div class="mini-kpi-label">Quầy</div><div class="mini-kpi-val">${fmtNum(item.dispensary, 0)} ${item.unit}</div></div>
+    <div class="mini-kpi"><div class="mini-kpi-label">Kho sau</div><div class="mini-kpi-val">${fmtNum(item.storeroom, 0)} ${item.unit}</div></div>
+    <div class="mini-kpi"><div class="mini-kpi-label">Bán trung bình</div><div class="mini-kpi-val">${fmtNum(item.ma90, 1)}/ngày</div></div>
+    <div class="mini-kpi"><div class="mini-kpi-label">Nhập gần nhất</div><div class="mini-kpi-val">${receiptText}</div></div>
   `;
 
-  if (state.live) {
+  {
     const cacheKey = `${sku}_${state.config.date}`;
     if (state.historyCache[cacheKey]) {
       document.getElementById("historyChartBox").innerHTML = renderHistorySvg(item, state.historyCache[cacheKey]);
     } else {
-      document.getElementById("historyChartBox").innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#64748b;font-size:12px;">Đang tải lịch sử 90 ngày từ ClickHouse...</div>`;
+      document.getElementById("historyChartBox").innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#64748b;font-size:12px;">Đang tải lịch sử 90 ngày...</div>`;
       apiFetch(`/api/sku/${encodeURIComponent(sku)}/history?date=${state.config.date}&days=90`)
         .then(res => {
           state.historyCache[cacheKey] = res.points || [];
@@ -790,19 +442,21 @@ async function openDrawer(sku) {
             document.getElementById("historyChartBox").innerHTML = renderHistorySvg(item, state.historyCache[cacheKey]);
           }
         })
-        .catch(() => {
+        .catch(err => {
           if (state.selectedSku === sku) {
-            document.getElementById("historyChartBox").innerHTML = renderHistorySvg(item);
+            document.getElementById("historyChartBox").innerHTML =
+              `<p class="muted" style="padding:12px">Không tải được lịch sử: ${window.DSS.esc(err.message)}. Đóng và mở lại để thử lại.</p>`;
           }
         });
     }
-  } else {
-    document.getElementById("historyChartBox").innerHTML = renderHistorySvg(item);
   }
 
-  // 2. Risk Drivers
-  document.getElementById("drawerRiskHeading").textContent =
-    `Tại sao MB2 đánh giá Risk Score = ${fmtNum(item.risk, 2)}?`;
+  // 2. Risk explanation from the model itself, then the raw ledger signals
+  const explainEl = document.getElementById("drawerExplain");
+  explainEl.innerHTML = `<p class="muted">Đang chạy lại mô hình...</p>`;
+  apiFetch(`/api/sku/${encodeURIComponent(sku)}/explain?date=${state.config.date}`)
+    .then(ex => { if (state.selectedSku === sku) window.DSS.renderExplanation(explainEl, ex); })
+    .catch(err => { if (state.selectedSku === sku) explainEl.innerHTML = `<p class="muted">Không giải thích được: ${window.DSS.esc(err.message)}</p>`; });
   document.getElementById("drawerRiskDrivers").innerHTML = item.drivers.map(d => `
     <div class="driver-row">
       <div class="driver-text">${d.text}</div>
@@ -819,49 +473,36 @@ async function openDrawer(sku) {
   const horizon = state.config.policy === "coverage" ? state.config.coverageDays : state.config.reviewDays + state.config.leadDays;
 
   document.getElementById("drawerFormulaSub").textContent = state.config.policy === "coverage"
-    ? `Tính lượng cần đặt để đủ bán trung bình trong ${horizon} ngày (Coverage Days).`
-    : `Cần nhập bao nhiêu để đủ bán trong ${horizon} ngày (${state.config.reviewDays} ngày Review Period + ${state.config.leadDays} ngày Lead Time)?`;
+    ? `Đủ bán ${horizon} ngày theo tốc độ bán trung bình.`
+    : `Đủ bán ${horizon} ngày: ${state.config.reviewDays} ngày đến đợt đặt sau và ${state.config.leadDays} ngày chờ hàng về.`;
 
   let formulaHtml = "";
   if (state.config.policy === "service_level") {
     formulaHtml += `
       <div class="formula-stack">
-        <div class="formula-seg-mean" style="width:${meanPct}%">Dự kiến bán (${horizon} ngày): ${item.meanDemand}</div>
-        <div class="formula-seg-safety" style="width:${safePct}%">Safety Stock (Service Level ${item.slUsed}%): +${item.safetyStock}</div>
+        <div class="formula-seg-mean" style="width:${meanPct}%">Dự kiến bán ${horizon} ngày: ${item.meanDemand}</div>
+        <div class="formula-seg-safety" style="width:${safePct}%">Dự phòng cho mức phục vụ ${item.slUsed}%: +${item.safetyStock}</div>
       </div>
     `;
   }
   formulaHtml += `
     <div class="formula-equation">
-      <span>Cần có tổng cộng: <strong>${item.targetLevel}</strong></span>
+      <span>Cần có <strong>${item.targetLevel}</strong></span>
       <span>−</span>
-      <span>Đang có (Quầy ${fmtNum(item.dispensary, 0)} + Kho ${fmtNum(item.storeroom, 0)}): <strong>${fmtNum(item.available, 0)}</strong></span>
+      <span>đang có <strong>${fmtNum(item.available, 0)}</strong></span>
       <span>=</span>
-      <span class="eq-highlight">Đề xuất đặt thêm: ${item.suggested} ${item.unit}</span>
+      <span class="eq-highlight">nên đặt ${item.suggested} ${item.unit}</span>
     </div>
   `;
-  if (isTransfer) {
-    formulaHtml += `<div class="callout-info"><strong>Lưu ý nguồn gốc vấn đề:</strong> Storeroom (kho sau) hiện còn <strong>${item.storeroom} ${item.unit}</strong>. Nên chuyển nội bộ ra quầy trước khi đặt mua mới.</div>`;
-  }
   document.getElementById("drawerFormulaBox").innerHTML = formulaHtml;
 
-  // 4. MB4 Ranking & Budget Allocation Output
-  const estVal = item.allocated * item.unitPrice;
-  const budgetNote = state.config.unitBudget > 0
+  // 4. Rank and limit, in one sentence.
+  const limitText = state.config.unitBudget > 0
     ? (item.cut
-        ? `<div class="callout-warn"><strong>Bị cắt giảm do giới hạn tổng đơn vị (${fmtNum(state.config.unitBudget)} đv):</strong> chỉ phân bổ <strong>${item.allocated}/${item.suggested} ${item.unit}</strong> (cắt ${item.suggested - item.allocated} ${item.unit}) vì ưu tiên các sản phẩm xếp hạng cao hơn #${item.rank}.</div>`
-        : `<div class="callout-info"><strong>Đủ giới hạn đơn vị:</strong> sản phẩm đứng hạng #${item.rank} theo tiêu chí <strong>${profileLabel(state.config.profile)}</strong> nên được cấp đủ 100% số lượng đề xuất (${item.allocated} ${item.unit}).</div>`)
-    : `<div class="callout-info"><strong>Không giới hạn số lượng đợt đặt:</strong> giữ nguyên 100% số lượng đề xuất của MB3 (${item.allocated} ${item.unit}).</div>`;
-
-  document.getElementById("drawerMb4Box").innerHTML = `
-    <div class="mb4-grid">
-      <div class="mini-kpi"><div class="mini-kpi-label">Tiêu chí xếp hạng</div><div class="mini-kpi-val" style="font-size:12px;">${profileLabel(state.config.profile)}</div></div>
-      <div class="mini-kpi"><div class="mini-kpi-label">Thứ hạng ưu tiên</div><div class="mini-kpi-val">#${item.rank} / ${state.plan.length}</div></div>
-      <div class="mini-kpi"><div class="mini-kpi-label">Số lượng phân bổ</div><div class="mini-kpi-val" style="color:${item.cut ? "#b45309" : "#0f766e"}">${item.allocated} ${item.unit}</div></div>
-      <div class="mini-kpi"><div class="mini-kpi-label">Giá trị ước tính</div><div class="mini-kpi-val">${fmtMoney(estVal)}</div></div>
-    </div>
-    ${budgetNote}
-  `;
+        ? `Giới hạn ${fmtNum(state.config.unitBudget)} đơn vị mỗi đợt đã dùng gần hết cho ${item.rank - 1} mã đứng trước, nên mã này chỉ được <strong>${item.allocated}/${item.suggested} ${item.unit}</strong>.`
+        : `Mã này đứng thứ <strong>${item.rank}</strong> nên vẫn được đặt đủ ${item.allocated} ${item.unit} trong giới hạn ${fmtNum(state.config.unitBudget)} đơn vị.`)
+    : `Không đặt giới hạn mỗi đợt, nên mã đứng thứ <strong>${item.rank}</strong> vẫn được đặt đủ ${item.allocated} ${item.unit}, khoảng ${fmtMoney(item.allocated * item.unitPrice)} theo giá bán.`;
+  document.getElementById("drawerMb4Box").innerHTML = `<p style="margin:0">${limitText}</p>`;
 
   // 4. What-if controls
   document.getElementById("drawerUnit").textContent = item.unit;
@@ -892,8 +533,7 @@ function updateWhatIfImpact(item, qty) {
     : `<span style="color:#059669;font-weight:700;">~${estSl}% (đạt mục tiêu ${targetSl}%)</span>`;
 
   document.getElementById("whatifImpactBox").innerHTML = `
-    <strong>Tác động dự kiến với ${qty} ${item.unit}:</strong>
-    Tổng tồn sau nhập <strong>${afterStock} ${item.unit}</strong> · DOS dự kiến <strong>~${fmtNum(newDos, 1)} ngày</strong> · Service Level ước tính ${slWarn}.
+    Sau khi nhập còn <strong>${afterStock} ${item.unit}</strong>, đủ bán khoảng <strong>${fmtNum(newDos, 1)} ngày</strong>, mức phục vụ ước tính ${slWarn}.
   `;
 }
 
@@ -905,12 +545,12 @@ function closeDrawer() {
 
 // --- SCREEN 3: COMPARE ANY 2 SAVED RUNS ---
 function profileLabel(p) {
-  return p === "RiskFirst" ? "Risk First" : p === "RevenueAtRisk" ? "Revenue at Risk" : "Days of Supply (DOS)";
+  return p === "RiskFirst" ? "Nguy cơ cao nhất" : p === "RevenueAtRisk" ? "Doanh thu có thể mất" : "Ít ngày đủ bán nhất";
 }
 
 function planLabel(cfg) {
-  if (cfg.policy === "coverage") return `Coverage ${cfg.coverageDays} ngày`;
-  return cfg.abcService ? "ABC Service Level (98/95/90%)" : `Service Level ${cfg.serviceLevel}%`;
+  if (cfg.policy === "coverage") return `Đủ bán ${cfg.coverageDays} ngày`;
+  return cfg.abcService ? "Mức phục vụ theo nhóm A/B/C" : `Mức phục vụ ${cfg.serviceLevel}%`;
 }
 
 function summarizePlan(plan) {
@@ -973,7 +613,7 @@ async function renderCompareScreen() {
     if (state.planHistory.length < 2) {
       document.getElementById("emptyCompareTitle").textContent = `Bạn mới chạy ${state.planHistory.length} phương án`;
       document.getElementById("emptyCompareDesc").innerHTML =
-        `Hãy quay lại tab <strong>Kế hoạch đặt hàng</strong>, thay đổi tham số (VD: đổi Service Level, Coverage Days, Tiêu chí xếp hạng hoặc Giới hạn đơn vị) và bấm <strong>Lập kế hoạch</strong> để lưu thêm phương án thứ 2.`;
+        `Hãy quay lại tab <strong>Kế hoạch đặt hàng</strong>, đổi mức phục vụ, số ngày đủ bán, cách ưu tiên hoặc giới hạn và bấm <strong>Lập kế hoạch</strong> để lưu thêm phương án thứ 2.`;
     } else {
       document.getElementById("emptyCompareTitle").textContent = "Chưa chọn đủ 2 phương án để so sánh";
       document.getElementById("emptyCompareDesc").innerHTML =
@@ -1124,7 +764,8 @@ async function renderHistoryScreen() {
   const prev = sel.value;
   sel.innerHTML = state.savedSessions.map((s, idx) => {
     const id = s.session_id || `local_${idx}`;
-    return `<option value="${id}">Ngày ${s.date} · lưu lúc ${s.time} · ${s.approved} dòng duyệt (${fmtNum(s.units)} đv · ${fmtMoney(s.value)})</option>`;
+    const by = s.createdBy ? ` · bởi ${s.createdBy}` : "";
+    return `<option value="${id}">Ngày ${s.date} · lưu lúc ${s.time}${by} · ${s.approved} dòng duyệt (${fmtNum(s.units)} đv · ${fmtMoney(s.value)})</option>`;
   }).join("");
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
 
@@ -1198,25 +839,22 @@ async function runPlan() {
   state.config = readSidebarToConfig();
   state.stale = false;
   document.getElementById("staleBanner").classList.add("hidden");
-  document.getElementById("topDateLabel").textContent = fmtDateVN(state.config.date);
 
-  if (state.live) {
-    try {
-      const res = await apiFetch("/api/plan", {
-        method: "POST",
-        body: JSON.stringify(state.config)
-      });
-      state.plan = res.items;
-      state.activeSkus = res.active_skus;
-      state.candidatesCount = res.candidates;
-    } catch (err) {
-      showToast(`Lỗi lập kế hoạch: ${err.message}`);
-      return;
-    }
-  } else {
-    state.plan = buildPlan(state.config);
-    state.activeSkus = 642;
-    state.candidatesCount = state.plan.length;
+  const btn = document.getElementById("runPlanBtn");
+  btn.disabled = true;
+  try {
+    const res = await apiFetch("/api/plan", {
+      method: "POST",
+      body: JSON.stringify(state.config)
+    });
+    state.plan = res.items;
+    state.activeSkus = res.active_skus;
+    state.candidatesCount = res.candidates;
+  } catch (err) {
+    showLoadError(`Không lập được kế hoạch: ${err.message}.`);
+    return;
+  } finally {
+    btn.disabled = false;
   }
 
   recordPlanRun(state.config, state.plan);
@@ -1245,9 +883,6 @@ function initEvents() {
     renderHistoryDetail(e.target.value);
   });
 
-  document.getElementById("modelInfoBtn").addEventListener("click", () => {
-    document.querySelector('[data-tab="compare"]').click();
-  });
 
   // Sidebar live feedback
   document.querySelectorAll('input[name="policy"]').forEach(r => {
@@ -1411,26 +1046,55 @@ function initEvents() {
   });
 }
 
-// Boot: auto-connect to Python backend if served over HTTP, fallback to offline demo otherwise
+function showLoadError(msg) {
+  document.getElementById("proposalTableBody").innerHTML =
+    `<tr><td colspan="8" class="empty-note">${window.DSS.esc(msg)} Kiểm tra kho dữ liệu đang chạy rồi bấm Lập kế hoạch để thử lại.</td></tr>`;
+}
+
+// The owner's policy fills the sidebar; the purchaser can still try other values.
+function applyOwnerPolicy(policy) {
+  if (!policy) return;
+  const s = policy.settings || {};
+  const setVal = (id, v) => { if (v !== undefined && v !== null) document.getElementById(id).value = v; };
+  if (s.policy) {
+    document.querySelectorAll('input[name="policy"]').forEach(r => {
+      r.checked = r.value === s.policy;
+      r.closest(".radio-card").classList.toggle("active", r.checked);
+    });
+    document.getElementById("serviceLevelControls").classList.toggle("hidden", s.policy !== "service_level");
+    document.getElementById("coverageControls").classList.toggle("hidden", s.policy !== "coverage");
+  }
+  setVal("serviceLevel", s.serviceLevel);
+  if (s.serviceLevel) document.getElementById("serviceLevelVal").textContent = `${s.serviceLevel}%`;
+  if (s.abcService !== undefined) document.getElementById("abcService").checked = !!s.abcService;
+  setVal("reviewDays", s.reviewDays);
+  setVal("leadDays", s.leadDays);
+  setVal("coverageDays", s.coverageDays);
+  setVal("rankProfile", s.profile);
+  setVal("unitBudget", s.unitBudget ?? 0);
+}
+
 async function boot() {
   initEvents();
-  if (window.location.protocol !== "file:") {
-    try {
-      const meta = await apiFetch("/api/meta");
-      state.live = true;
-      state.meta = meta;
-      const dateInp = document.getElementById("analysisDate");
-      dateInp.min = meta.min_date;
-      dateInp.max = meta.max_date;
-      dateInp.value = meta.max_date;
-      document.getElementById("unitBudget").value = "0";
-      document.getElementById("modelInfoBtn").innerHTML =
-        `<span class="status-dot"></span><span>${meta.model_version} · ${meta.horizon_days} ngày · <strong id="topDateLabel">${fmtDateVN(meta.max_date)}</strong> · Live DW</span>`;
-      const ses = await apiFetch("/api/sessions");
-      state.savedSessions = ses.sessions || [];
-    } catch {
-      state.live = false;
-    }
+  try {
+    await window.DSS.mountUser(document.getElementById("userSlot"));
+    const ctx = await apiFetch("/api/context");
+    window.DSS.renderContext(document.getElementById("ctxStrip"), ctx);
+    window.DSS.renderGuide(document.getElementById("guideSlot"), "purchaser", ctx);
+    const meta = await apiFetch("/api/meta");
+    state.live = true;
+    state.meta = meta;
+    const dateInp = document.getElementById("analysisDate");
+    dateInp.min = meta.min_date;
+    dateInp.max = meta.max_date;
+    dateInp.value = meta.max_date;
+    document.getElementById("unitBudget").value = "0";
+    applyOwnerPolicy(ctx.policy);
+    const ses = await apiFetch("/api/sessions");
+    state.savedSessions = ses.sessions || [];
+  } catch (err) {
+    showLoadError(`Không tải được dữ liệu: ${err.message}.`);
+    return;
   }
   await runPlan();
 }

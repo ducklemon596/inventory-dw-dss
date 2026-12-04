@@ -102,6 +102,11 @@ class MartReader:
         end = as_date(rows[0]["export_end"])
         return f"{SCHEMA_VERSION}:{rows[0]['dataset_name']}:{end}", end
 
+    def data_start(self):
+        """First day with a replenishment snapshot (start of the usable history)."""
+        rows = self.query("SELECT min(snapshot_date) AS start FROM {db}.fct_product_replenishment_snapshot")
+        return as_date(rows[0]["start"]) if rows and rows[0]["start"] else None
+
     def snapshot(self, analysis_date):
         """Products sold in the 90 days up to the analysis date, with their stock at day end."""
         t = as_date(analysis_date)

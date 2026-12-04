@@ -16,6 +16,15 @@ def _rank_key(profile):
     return lambda row, risk: (row.days_of_supply if row.days_of_supply is not None else float("inf"), row.sku_id)
 
 
+def full_ranking(snapshot, config, risk_scores):
+    """Every product with its score and its rank among the products above pstar (None below it)."""
+    key = _rank_key(config.profile)
+    candidates = sorted(((r, s) for r, s in zip(snapshot.rows, risk_scores) if s >= config.pstar),
+                        key=lambda pair: key(*pair))
+    ranks = {r.sku_id: n for n, (r, _) in enumerate(candidates, 1)}
+    return [(r, s, ranks.get(r.sku_id)) for r, s in zip(snapshot.rows, risk_scores)]
+
+
 def build_plan(snapshot, config, risk_scores, metadata=None):
     if config.analysis_date != snapshot.analysis_date:
         raise MMSError("Scenario date differs from the snapshot date")
@@ -34,7 +43,8 @@ def build_plan(snapshot, config, risk_scores, metadata=None):
         items.append(DecisionItem(
             rank, row.sku_id, row.product_name, row.stock_unit, risk, row.available_stock, row.dispensary_stock,
             row.daily_demand, row.days_of_supply, proposal.suggested_qty, allocated, row.unit_value,
-            proposal.target_level, proposal.safety_stock, proposal.service_level, row.abc_class, row.flags))
+            proposal.target_level, proposal.safety_stock, proposal.service_level, row.abc_class, row.flags,
+            row.sales_std_90d))
     allocated_value = sum(i.allocated_qty * (i.unit_value or 0) for i in items)
     summary = {
         "candidates": len(candidates),

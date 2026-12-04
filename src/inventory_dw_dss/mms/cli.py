@@ -77,10 +77,23 @@ def build_parser():
     web = commands.add_parser("serve", help="Run the Explainable DSS HTML/CSS/JS web app")
     web.add_argument("--host", default="127.0.0.1")
     web.add_argument("--port", type=int, default=8502)
+
+    user = commands.add_parser("add-user", help="Create or replace a web UI account (password is prompted)")
+    user.add_argument("--users", required=True, help="Users JSON file, e.g. config/mms-users.json")
+    user.add_argument("--username", required=True)
+    user.add_argument("--role", choices=("purchaser", "counter", "owner"), required=True)
+    user.add_argument("--display-name")
     return parser
 
 
 def run(args):
+    if args.command == "add-user":
+        import getpass
+        from .auth import add_user
+        password = getpass.getpass("Mật khẩu: ")
+        if password != getpass.getpass("Nhập lại: "):
+            raise MMSError("Passwords do not match")
+        return add_user(args.users, args.username, password, args.role, args.display_name)
     if args.command == "serve":
         from .web import serve
         serve(host=args.host, port=args.port)

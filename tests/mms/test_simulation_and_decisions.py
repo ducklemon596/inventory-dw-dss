@@ -41,7 +41,8 @@ def test_decisions_round_trip_and_validation(tmp_path):
     store = DecisionStore(tmp_path / "decisions.sqlite")
     session = store.save(plan, [Decision("A", "approved", 10, "supplier promo"), Decision("B", "rejected")])
     assert store.sessions()[0] == {"session_id": session, "analysis_date": str(T),
-                                   "created_at": store.sessions()[0]["created_at"], "approved": 1}
+                                   "created_at": store.sessions()[0]["created_at"], "approved": 1,
+                                   "created_by": None}
     saved, decisions = store.load(session)
     assert saved["items"][0]["sku_id"] == "A" and decisions["A"].quantity == 10 and decisions["B"].quantity is None
     with pytest.raises(MMSError):

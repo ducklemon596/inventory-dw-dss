@@ -184,6 +184,7 @@ class DecisionItem:
     service_level: float | None = None
     abc_class: str | None = None
     flags: tuple[str, ...] = ()
+    demand_std: float | None = None     # daily std over 90 days behind the safety stock; None means Poisson
 
 
 @dataclass(frozen=True)

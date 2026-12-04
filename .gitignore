@@ -26,3 +26,16 @@ transform/dbt/.user.yml
 .env.*
 !.env.example
 .DS_Store
+
+# Local tooling and presentation notes
+.claude/
+presentation/
+CLAUDE.md
+
+# Real web UI accounts (the demo file config/mms-users.demo.json is committed)
+config/mms-users.json
+
+# Course material, report drafts and design-review notes (kept local)
+DW_DSS/
+report/
+.unslop-anything/

@@ -79,3 +79,45 @@ class RiskModel:
         frame = pd.DataFrame(feature_matrix(rows, features), columns=features)
         positive = list(self.model.classes_).index(1)
         return tuple(float(p) for p in self.model.predict_proba(frame)[:, positive])
+
+    def explain(self, row, reference_rows, top=6):
+        """Local what-if explanation for one product (feature occlusion).
+
+        Each feature in turn is reset to the median of the reference rows (the products active on
+        the same date) and the row is re-scored. `effect` = score now - score with the median value,
+        so a positive effect means this feature pushes the risk up. The model itself produces every
+        number; nothing here is a hand-written rule.
+        """
+        import math
+        import pandas as pd
+        features = self.manifest["features"]
+        base = feature_matrix([row], features)[0]
+        columns = list(zip(*feature_matrix(reference_rows, features))) if reference_rows else []
+        medians = []
+        for values in columns:
+            finite = sorted(v for v in values if not math.isnan(v))
+            medians.append(finite[len(finite) // 2] if finite else float("nan"))
+        variants, changed = [base], []
+        for i, median in enumerate(medians):
+            if math.isnan(median) or (not math.isnan(base[i]) and abs(base[i] - median) < 1e-9):
+                continue
+            variant = list(base)
+            variant[i] = median
+            variants.append(variant)
+            changed.append(i)
+        frame = pd.DataFrame(variants, columns=features)
+        positive = list(self.model.classes_).index(1)
+        probs = self.model.predict_proba(frame)[:, positive]
+        score = float(probs[0])
+        effects = []
+        for k, i in enumerate(changed, start=1):
+            effects.append({
+                "feature": features[i],
+                "value": None if math.isnan(base[i]) else base[i],
+                "median": medians[i],
+                "score_with_median": float(probs[k]),
+                "effect": score - float(probs[k]),
+            })
+        effects.sort(key=lambda e: abs(e["effect"]), reverse=True)
+        return {"score": score, "method": "occlusion-median", "reference_size": len(reference_rows),
+                "effects": effects[:top]}
