@@ -36,9 +36,10 @@ def _client():
     """An opener with its own cookie jar, like one browser."""
     opener = build_opener(HTTPCookieProcessor(CookieJar()))
 
-    def req(url, payload=None):
+    def req(url, payload=None, headers=None):
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
-        r = Request(url, data=data, headers={"Content-Type": "application/json"} if data is not None else {})
+        r = Request(url, data=data, headers={
+            **({"Content-Type": "application/json"} if data is not None else {}), **(headers or {})})
         try:
             with opener.open(r, timeout=5) as resp:
                 body = resp.read().decode("utf-8")
@@ -100,13 +101,34 @@ def test_each_role_lands_on_its_own_page_and_api(server):
     assert url.endswith("/counter") and "Bổ sung quầy" in html
     status, plan, _ = clerk(f"{server}/api/plan", {"date": "2025-12-31"})
     assert status == 403
-
     boss, _ = _login(server, "boss")
     status, html, url = boss(f"{server}/")
     assert url.endswith("/owner") and "Điều hành tồn kho" in html
     status, _, _ = boss(f"{server}/api/decisions", {"config": {"date": "2025-12-31"}, "decisions": {}})
     assert status == 403
 
+
+def test_tab_sessions_select_and_logout_independently(server):
+    client = _client()
+    owner_id, buyer_id = "a" * 32, "b" * 32
+    owner_headers, buyer_headers = {"X-MMS-Tab": owner_id}, {"X-MMS-Tab": buyer_id}
+    for username, tab_id in (("boss", owner_id), ("buyer", buyer_id)):
+        status, _, _ = client(f"{server}/api/login", {
+            "username": username, "password": PASSWORDS[username], "tabId": tab_id})
+        assert status == 200
+    assert client(f"{server}/api/me", headers=owner_headers)[1]["role"] == "owner"
+    assert client(f"{server}/api/me", headers=buyer_headers)[1]["role"] == "purchaser"
+    assert client(f"{server}/api/owner/overview?date=2025-12-31", headers=buyer_headers)[0] == 403
+    assert client(f"{server}/owner?tab={buyer_id}")[2].endswith(f"/purchaser?tab={buyer_id}")
+    assert client(f"{server}/api/logout", {}, headers=buyer_headers)[0] == 200
+    assert client(f"{server}/api/me", headers=buyer_headers)[0] == 401
+    assert client(f"{server}/api/me", headers=owner_headers)[1]["role"] == "owner"
+    assert client(f"{server}/api/login", {
+        "username": "boss", "password": PASSWORDS["boss"], "tabId": "invalid"})[0] == 400
+    # A legacy cookie must not authenticate a missing or invalid tab selector.
+    client(f"{server}/api/login", {"username": "boss", "password": PASSWORDS["boss"]})
+    assert client(f"{server}/api/me", headers={"X-MMS-Tab": "c" * 32})[0] == 401
+    assert client(f"{server}/api/me", headers={"X-MMS-Tab": "invalid"})[0] == 401
 
 def test_counter_transfers_and_owner_policy(server):
     clerk, _ = _login(server, "clerk")

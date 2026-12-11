@@ -13,6 +13,7 @@ import json
 import math
 import mimetypes
 import os
+import re
 from pathlib import Path
 import threading
 import time
@@ -555,6 +556,14 @@ class DSSWebApp:
 PAGES = {"/purchaser": "index.html", "/counter": "counter.html", "/owner": "owner.html"}
 PUBLIC_API = {"/api/login", "/api/logout"}
 
+def _session_cookie(tab_id=None):
+    """Optional opaque tab selector, separate from the signed HttpOnly credential."""
+    if tab_id is None:
+        return COOKIE
+    if not isinstance(tab_id, str) or not re.fullmatch(r"[a-f0-9]{32}", tab_id):
+        raise MMSError("Invalid tab session identifier")
+    return f"{COOKIE}_{tab_id}"
+
 
 class _LoginThrottle:
     """At most 5 failed sign-ins per client address in 5 minutes."""
@@ -601,6 +610,13 @@ def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=850
             self.wfile.write(body)
 
         def _redirect(self, location):
+            tab_id = self._tab_id()
+            if tab_id is not None:
+                try:
+                    _session_cookie(tab_id)
+                    location = f"{location}?tab={tab_id}"
+                except MMSError:
+                    pass
             self.send_response(HTTPStatus.FOUND)
             self.send_header("Location", location)
             self.send_header("Content-Length", "0")
@@ -613,9 +629,16 @@ def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=850
             raw = self.rfile.read(length) if length > 0 else b"{}"
             return json.loads(raw.decode("utf-8"))
 
+        def _tab_id(self):
+            return self.headers.get("X-MMS-Tab", parse_qs(urlparse(self.path).query).get("tab", [None])[0])
+
         def _session(self):
+            try:
+                name = _session_cookie(self._tab_id())
+            except MMSError:
+                return None
             cookie = SimpleCookie(self.headers.get("Cookie") or "")
-            morsel = cookie.get(COOKIE)
+            morsel = cookie.get(name)
             payload = signer.verify(morsel.value) if morsel else None
             if payload and users.get(payload["u"]) is None:
                 return None
@@ -659,10 +682,7 @@ def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=850
             try:
                 if not path.startswith("/api/"):
                     if path in ("/login", "/login.html"):
-                        if session:
-                            self._redirect(HOME[session["r"]])
-                        else:
-                            self._serve_file("login.html")
+                        self._serve_file("login.html")
                     elif path == "/" or path.endswith(".html"):
                         self._redirect(HOME[session["r"]] if session else "/login")
                     elif path in PAGES:
@@ -726,6 +746,7 @@ def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=850
             try:
                 payload = self._read_json()
                 if path == "/api/login":
+                    cookie_name = _session_cookie(payload.get("tabId"))
                     client = self.client_address[0]
                     if throttle.blocked(client):
                         self._send_json({"error": "Sai mật khẩu quá nhiều lần, thử lại sau 5 phút"},
@@ -738,12 +759,13 @@ def create_server(service, store, users, ui_dir=None, host="127.0.0.1", port=850
                                         HTTPStatus.UNAUTHORIZED)
                         return
                     throttle.reset(client)
-                    cookie = (f"{COOKIE}={signer.issue(user)}; Path=/; HttpOnly; SameSite=Strict; "
+                    cookie = (f"{cookie_name}={signer.issue(user)}; Path=/; HttpOnly; SameSite=Strict; "
                               f"Max-Age={SESSION_SECONDS}")
                     self._send_json(user.public(), headers=[("Set-Cookie", cookie)])
                 elif path == "/api/logout":
+                    cookie_name = _session_cookie(self._tab_id())
                     self._send_json({"ok": True}, headers=[
-                        ("Set-Cookie", f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")])
+                        ("Set-Cookie", f"{cookie_name}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")])
                 elif path == "/api/plan":
                     if self._require(session, "plan"):
                         self._send_json(app.run_plan(payload))

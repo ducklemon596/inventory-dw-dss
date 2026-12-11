@@ -16,18 +16,30 @@ form.addEventListener("submit", async event => {
   button.disabled = true;
   button.textContent = "Đang đăng nhập...";
   try {
+    const tabId = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
     const res = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password })
+      body: JSON.stringify({ username, password, tabId })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    window.location.href = data.home;
+    window.location.href = `${data.home}?tab=${tabId}`;
   } catch (err) {
     errorBox.textContent = err.message;
     errorBox.classList.remove("hidden");
     button.disabled = false;
     button.textContent = "Đăng nhập";
   }
+});
+
+const showPassword = document.getElementById("showPassword");
+showPassword.addEventListener("click", () => {
+  const field = document.getElementById("password");
+  const reveal = field.type === "password";
+  field.type = reveal ? "text" : "password";
+  showPassword.setAttribute("aria-pressed", String(reveal));
 });
