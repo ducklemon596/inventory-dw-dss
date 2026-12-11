@@ -1,136 +1,255 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Điều hành tồn kho · Pharmacy DSS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="common.css" />
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M2 12h20" /></svg>
-        </span>
-        <span class="brand-name">Pharmacy DSS</span>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Điều hành tồn kho · Pharmacy DSS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="common.css" />
+  </head>
+  <body>
+    <div class="workspace-layout">
+      <dialog id="workspaceSidebar" class="workspace-sidebar" aria-label="Điều hướng Chủ nhà thuốc">
+      <nav class="sidebar-tabs" role="tablist" aria-orientation="vertical" aria-label="Điều hành tồn kho">
+        <button class="tab-btn" data-owner-tab="overview" data-icon-name="chart">Tổng quan</button>
+        <button class="tab-btn" data-owner-tab="policy" data-icon-name="clipboard">Chính sách</button>
+        <button class="tab-btn" data-owner-tab="trust" data-icon-name="check">Độ tin cậy</button>
+        <button class="tab-btn" data-owner-tab="activity" data-icon-name="transfer">Hoạt động</button>
+      </nav>
+      </dialog>
+      <div class="workspace-main">
+        <header class="workspace-bar">
+          <button class="icon-btn" type="button" id="menuToggle" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="Mở menu điều hướng"></button>
+          <strong>Pharmacy DSS</strong>
+        </header>
+    <main class="role-page">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">CHỦ NHÀ THUỐC</p>
+          <h1>Điều hành tồn kho</h1>
+        </div>
+        <div class="controls">
+          <div>
+            <label class="field-label" for="ownerDate">Ngày</label>
+            <input type="date" id="ownerDate" class="input" />
+          </div>
+        </div>
+      </div>
+
+      <div class="workspace-meta">
+        <div>
+          <div
+            class="ctx-line"
+            id="ctxStrip"
+            aria-label="Môi trường hệ thống"
+          ></div>
+        </div>
+      </div>
+      <div data-owner-view data-view="overview">
+        <div class="figures" id="ownerKpis" aria-live="polite"></div>
+
+        <section class="section split">
+          <div>
+            <h2>Nguy cơ theo nhóm hàng</h2>
+            <div class="table-scroll">
+              <table class="simple-table" id="abcTable"></table>
+            </div>
+            <p class="muted mt-10">
+              Doanh thu có thể mất = điểm nguy cơ × doanh thu mỗi ngày × 14
+              ngày.
+            </p>
+            <a class="reliability-preview" href="#trust">
+              <strong>Cảnh báo có đáng tin không?</strong>
+              <span id="reliabilitySummary">Đang tải kết quả kiểm định…</span>
+              <span>Xem độ tin cậy →</span>
+            </a>
+          </div>
+          <div>
+            <h2>Chính sách đặt hàng</h2>
+            <p id="overviewPolicy"></p>
+            <p class="muted">Chạy thử thông số mới để xem lượng đặt và những mã thuốc thay đổi.</p>
+            <a class="btn btn-primary" href="#policy-test">Thử chính sách mới</a>
+            <a class="btn btn-ghost" href="#policy">Xem chính sách</a>
+          </div>
+        </section>
+        <section class="section">
+            <h2>Mã có thể mất nhiều doanh thu nhất</h2>
+            <div class="table-scroll">
+              <table class="simple-table" id="topTable"></table>
+            </div>
+        </section>
+      </div>
+      <div data-owner-view data-view="policy" class="hidden">
+        <section class="section" aria-labelledby="policyHeading">
+          <h2 id="policyHeading">Chính sách đang áp dụng</h2>
+          <p id="currentPolicy"></p>
+          <p id="policyAttribution" class="muted"></p>
+          <h3 class="mt-16">Kết quả mô phỏng trên dữ liệu lịch sử</h3>
+          <p class="lead" id="simLead"></p>
+          <div style="max-width: 760px">
+            <div id="policyList" role="group" aria-label="Các chính sách"></div>
+            <p class="mt-12" id="policyDetail"></p>
+          </div>
+
+        </section>
+      </div>
+      <div data-owner-view data-view="policy-test" data-parent-tab="policy" class="hidden">
+        <section class="section" aria-labelledby="trialHeading">
+          <a href="#policy" class="btn btn-ghost">← Về chính sách đang áp dụng</a>
+          <h2 id="trialHeading">Thử chính sách mới</h2>
+          <p>Chỉnh thông số và chạy thử để xem toàn bộ danh sách thuốc, lượng đề xuất và phân bổ theo chính sách mới.</p>
+          <p class="muted" id="trialBaseline"></p>
+          <form id="trialForm" class="form-row">
+            <div>
+              <label class="field-label" for="bPolicy">Cách tính</label>
+              <select id="bPolicy" class="input">
+                <option value="service_level">Theo mức phục vụ</option>
+                <option value="coverage">Đủ bán N ngày</option>
+              </select>
+            </div>
+            <div data-for="service_level">
+              <label class="field-label" for="bService">Mức phục vụ (%)</label>
+              <input
+                id="bService"
+                required
+                type="number"
+                class="input"
+                min="80"
+                max="99"
+                value="95"
+              />
+            </div>
+            <div data-for="service_level">
+              <label class="field-label" for="bAbc">Theo nhóm hàng</label>
+              <select id="bAbc" class="input">
+                <option value="false">Không</option>
+                <option value="true">A 98%, B 95%, C 90%</option>
+              </select>
+            </div>
+            <div data-for="coverage" class="hidden">
+              <label class="field-label" for="bCoverage">Đủ bán (ngày)</label>
+              <input
+                id="bCoverage"
+                required
+                type="number"
+                class="input"
+                min="1"
+                max="90"
+                value="21"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="bBudget"
+                >Tối đa đơn vị mỗi đợt</label
+              >
+              <input
+                id="bBudget"
+                type="number"
+                class="input"
+                min="0"
+                step="1"
+                required
+                value="0"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="bProfile">Ưu tiên theo</label>
+              <select id="bProfile" class="input">
+                <option value="RevenueAtRisk">Doanh thu có thể mất</option>
+                <option value="RiskFirst">Nguy cơ cao nhất</option>
+                <option value="DaysOfSupply">Ít ngày đủ bán nhất</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" id="compareBtn" type="submit" disabled>
+              Chạy thử chính sách
+            </button>
+          </form>
+          <p id="trialStatus" class="muted mt-12" role="status"></p>
+          <div id="compareResult"></div>
+          <div class="form-row mt-12" id="applyBox" hidden>
+            <div>
+              <label class="field-label" for="policyNote"
+                >Ghi chú cho người đặt hàng</label
+              >
+              <input id="policyNote" class="input" maxlength="300" />
+            </div>
+            <button class="btn btn-secondary" id="applyBtn" type="button">
+              Áp dụng cho người đặt hàng
+            </button>
+          </div>
+          <div id="policyFeedback" role="status"></div>
+        </section>
+      </div>
+      <div data-owner-view data-view="policy-compare" data-parent-tab="policy" class="hidden">
+        <section class="section" aria-labelledby="policyCompareHeading">
+          <h2 id="policyCompareHeading">So sánh hai chính sách</h2>
+          <p>Chọn hai chính sách để chạy trên cùng ngày dữ liệu và đối chiếu kết quả.</p>
+          <p class="muted">Các lần chạy thử được giữ trong phiên trang hiện tại để bạn chọn A và B.</p>
+          <form id="policyCompareForm" class="form-row">
+            <div><label class="field-label" for="policyCompareA">Chính sách A</label><select class="input" id="policyCompareA"></select></div>
+            <div><label class="field-label" for="policyCompareB">Chính sách B</label><select class="input" id="policyCompareB"></select></div>
+            <button class="btn btn-primary" id="policyCompareBtn" disabled>So sánh hai chính sách</button>
+          </form>
+          <p id="policyCompareStatus" class="muted mt-12" role="status"></p>
+          <div id="policyComparisonResult"></div>
+        </section>
+      </div>
+      <div data-owner-view data-view="trust" class="hidden">
+        <section class="section" aria-labelledby="trustHeading">
+          <h2 id="trustHeading">Cảnh báo có đáng tin không</h2>
+          <p class="lead">
+            Mỗi tuần sau khi huấn luyện, lấy 50 mã bị cảnh báo nặng nhất và xem
+            14 ngày sau có thiếu thật không.
+          </p>
+          <div id="reliability"></div>
+        </section>
+      </div>
+      <div data-owner-view data-view="activity" class="hidden">
+        <label class="field-label" for="activityDate"
+          >Lọc hoạt động theo ngày</label
+        ><input
+          class="input"
+          style="max-width: 200px"
+          type="date"
+          id="activityDate"
+        />
+        <section class="section split">
+          <div>
+            <h2>Kế hoạch đã lưu</h2>
+            <div class="table-scroll">
+              <table class="simple-table" id="sessionsTable"></table>
+            </div>
+          </div>
+          <div>
+            <h2>Chuyển ra quầy gần đây</h2>
+            <div class="table-scroll">
+              <table class="simple-table" id="transfersTable"></table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
       </div>
     </div>
-    <div class="topbar-right"><div class="user-slot" id="userSlot"></div></div>
-  </header>
+    <div class="toast hidden" id="toast"></div>
 
-  <main class="role-page">
-    <div>
-      <div class="ctx-line" id="ctxStrip" aria-label="Môi trường hệ thống"></div>
-      <div id="guideSlot" class="mt-10"></div>
+    <script src="common.js"></script>
+    <script src="charts.js"></script>
+    <div class="panel-backdrop hidden" id="ownerPanelBackdrop">
+      <aside
+        class="panel"
+        id="ownerPanel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ownerPanelTitle"
+      ></aside>
     </div>
-
-    <div class="page-head">
-      <div>
-        <h1>Điều hành tồn kho</h1>
-        <p>Tình hình hôm nay, chính sách đặt hàng, và cảnh báo có đáng tin không.</p>
-      </div>
-      <div class="controls">
-        <div>
-          <label class="field-label" for="ownerDate">Ngày</label>
-          <input type="date" id="ownerDate" class="input" />
-        </div>
-      </div>
-    </div>
-
-    <div class="figures" id="ownerKpis" aria-live="polite"></div>
-
-    <section class="section split">
-      <div>
-        <h2>Nguy cơ theo nhóm hàng</h2>
-        <div class="table-scroll"><table class="simple-table" id="abcTable"></table></div>
-        <p class="muted mt-10">Doanh thu có thể mất = điểm nguy cơ × doanh thu mỗi ngày × 14 ngày.</p>
-      </div>
-      <div>
-        <h2>Mã có thể mất nhiều doanh thu nhất</h2>
-        <div class="table-scroll"><table class="simple-table" id="topTable"></table></div>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="policyHeading">
-      <h2 id="policyHeading">Chọn chính sách đặt hàng</h2>
-      <p class="lead" id="simLead"></p>
-      <div style="max-width:760px">
-        <div id="policyList" role="group" aria-label="Các chính sách"></div>
-        <p class="mt-12" id="policyDetail"></p>
-      </div>
-
-      <h3 class="mt-16" style="font-size:14px;margin-bottom:4px">Thử trên kế hoạch tuần này</h3>
-      <p class="muted" style="margin:0 0 10px" id="currentPolicy"></p>
-      <div class="form-row">
-        <div>
-          <label class="field-label" for="bPolicy">Cách tính</label>
-          <select id="bPolicy" class="input">
-            <option value="service_level">Theo mức phục vụ</option>
-            <option value="coverage">Đủ bán N ngày</option>
-          </select>
-        </div>
-        <div data-for="service_level">
-          <label class="field-label" for="bService">Mức phục vụ (%)</label>
-          <input id="bService" type="number" class="input" min="80" max="99" value="95" />
-        </div>
-        <div data-for="service_level">
-          <label class="field-label" for="bAbc">Theo nhóm hàng</label>
-          <select id="bAbc" class="input"><option value="false">Không</option><option value="true">A 98%, B 95%, C 90%</option></select>
-        </div>
-        <div data-for="coverage" class="hidden">
-          <label class="field-label" for="bCoverage">Đủ bán (ngày)</label>
-          <input id="bCoverage" type="number" class="input" min="1" max="90" value="21" />
-        </div>
-        <div>
-          <label class="field-label" for="bBudget">Tối đa đơn vị mỗi đợt</label>
-          <input id="bBudget" type="number" class="input" min="0" step="50" value="0" />
-        </div>
-        <div>
-          <label class="field-label" for="bProfile">Ưu tiên theo</label>
-          <select id="bProfile" class="input">
-            <option value="RevenueAtRisk">Doanh thu có thể mất</option>
-            <option value="RiskFirst">Nguy cơ cao nhất</option>
-            <option value="DaysOfSupply">Ít ngày đủ bán nhất</option>
-          </select>
-        </div>
-        <button class="btn btn-secondary" id="compareBtn" type="button">So với đang áp dụng</button>
-      </div>
-      <div id="compareResult" class="mt-12"></div>
-      <div class="form-row mt-12" id="applyBox">
-        <div style="flex:1;min-width:240px">
-          <label class="field-label" for="policyNote">Ghi chú cho người đặt hàng</label>
-          <input id="policyNote" class="input" maxlength="300" />
-        </div>
-        <button class="btn btn-primary" id="applyBtn" type="button">Áp dụng cho người đặt hàng</button>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="trustHeading">
-      <h2 id="trustHeading">Cảnh báo có đáng tin không</h2>
-      <p class="lead">Mỗi tuần sau khi huấn luyện, lấy 50 mã bị cảnh báo nặng nhất và xem 14 ngày sau có thiếu thật không.</p>
-      <div id="reliability"></div>
-    </section>
-
-    <section class="section split">
-      <div>
-        <h2>Kế hoạch đã lưu</h2>
-        <div class="table-scroll"><table class="simple-table" id="sessionsTable"></table></div>
-      </div>
-      <div>
-        <h2>Chuyển ra quầy gần đây</h2>
-        <div class="table-scroll"><table class="simple-table" id="transfersTable"></table></div>
-      </div>
-    </section>
-  </main>
-  <div class="toast hidden" id="toast"></div>
-
-  <script src="common.js"></script>
-  <script src="charts.js"></script>
-  <script src="owner.js"></script>
-</body>
+    <script src="owner.js"></script>
+  </body>
 </html>

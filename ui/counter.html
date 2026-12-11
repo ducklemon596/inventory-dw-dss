@@ -1,101 +1,148 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bổ sung quầy · Pharmacy DSS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="common.css" />
-</head>
-<body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v20M2 12h20" /></svg>
-        </span>
-        <span class="brand-name">Pharmacy DSS</span>
-      </div>
-    </div>
-    <div class="topbar-right"><div class="user-slot" id="userSlot"></div></div>
-  </header>
-
-  <main class="role-page">
-    <div>
-      <div class="ctx-line" id="ctxStrip" aria-label="Môi trường hệ thống"></div>
-      <div id="guideSlot" class="mt-10"></div>
-    </div>
-
-    <div class="page-head">
-      <div>
-        <h1>Bổ sung quầy</h1>
-        <p>Mã quầy sắp hết mà kho sau còn hàng. Làm từ trên xuống, chuyển xong bấm Đã chuyển.</p>
-      </div>
-      <div class="controls">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bổ sung quầy · Pharmacy DSS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="common.css" />
+  </head>
+  <body>
+    <div class="workspace-layout">
+      <dialog id="workspaceSidebar" class="workspace-sidebar" aria-label="Điều hướng Quầy thuốc">
+      <nav class="sidebar-tabs" aria-label="Quầy thuốc">
+        <a class="tab-btn active" href="#transferHeading" aria-current="page" data-icon-name="box">Bổ sung quầy</a>
+      </nav>
+      </dialog>
+      <div class="workspace-main">
+        <header class="workspace-bar">
+          <button class="icon-btn" type="button" id="menuToggle" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="Mở menu điều hướng"></button>
+          <strong>Pharmacy DSS</strong>
+        </header>
+    <main class="role-page counter-page">
+      <div class="page-head">
         <div>
-          <label class="field-label" for="counterDate">Ngày</label>
-          <input type="date" id="counterDate" class="input" />
+          <p class="eyebrow">NHÂN VIÊN QUẦY</p>
+          <h1>Bổ sung quầy</h1>
         </div>
+        <div class="controls">
+          <div>
+            <label class="field-label" for="counterDate">Ngày</label>
+            <input type="date" id="counterDate" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="shelfDays"
+              >Quầy đủ bán (ngày)</label
+            >
+            <input
+              type="number"
+              id="shelfDays"
+              class="input"
+              value="7"
+              min="1"
+              max="30"
+              style="width: 110px"
+            />
+          </div>
+          <button class="btn btn-secondary" id="reloadBtn" type="button">
+            Cập nhật
+          </button>
+        </div>
+      </div>
+
+      <div class="workspace-meta">
         <div>
-          <label class="field-label" for="shelfDays">Quầy đủ bán (ngày)</label>
-          <input type="number" id="shelfDays" class="input" value="7" min="1" max="30" style="width:110px" />
+          <div
+            class="ctx-line"
+            id="ctxStrip"
+            aria-label="Môi trường hệ thống"
+          ></div>
         </div>
-        <button class="btn btn-secondary" id="reloadBtn" type="button">Cập nhật</button>
+      </div>
+      <div class="figures" id="counterKpis" aria-live="polite"></div>
+
+      <section class="section" aria-labelledby="transferHeading">
+        <h2 id="transferHeading">Cần chuyển ra quầy</h2>
+        <p class="lead">
+          Số gợi ý đủ bán cho số ngày bạn chọn, không vượt số còn trong kho sau.
+        </p>
+        <div class="toolbar-actions">
+          <label
+            ><input type="checkbox" id="selectTransfers" /> Chọn các mã còn
+            lại</label
+          ><button id="bulkTransferBtn" class="btn btn-primary" disabled>
+            Ghi nhận các mã đã chọn
+          </button>
+        </div>
+        <div id="pendingTransfers" aria-live="polite"></div>
+        <div class="table-scroll">
+          <table class="simple-table stack-table">
+            <thead>
+              <tr>
+                <th>Thuốc</th>
+                <th class="num">Quầy</th>
+                <th class="num">Kho sau</th>
+                <th class="num">Bán mỗi ngày</th>
+                <th>Chuyển</th>
+                <th><span class="sr-only">Thao tác</span></th>
+              </tr>
+            </thead>
+            <tbody id="transferBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="shortcuts">
+        ↑/↓ Chọn mã · +/− Số lượng · Enter Đã chuyển · Space Chọn nhiều · ? Trợ
+        giúp
+      </p>
+      <details class="section">
+        <summary>Đã chuyển trong ngày <span id="doneCount">0</span></summary>
+        <div id="doneTransfers"></div>
+      </details>
+      <section class="section no-backup" aria-labelledby="noBackupHeading">
+        <h2 id="noBackupHeading">Hết cả quầy và kho sau</h2>
+        <p class="lead">
+          Không xử lý bằng chuyển kho. Báo người đặt hàng để xem xét mua thêm;
+          danh sách này chỉ để đối chiếu.
+        </p>
+        <div class="table-scroll">
+          <table class="simple-table">
+            <thead>
+              <tr>
+                <th>Thuốc</th>
+                <th class="num">Bán mỗi ngày</th>
+                <th class="num">Doanh thu mỗi ngày</th>
+                <th class="num">Ngày quầy trống trong 90 ngày</th>
+              </tr>
+            </thead>
+            <tbody id="noBackupBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
       </div>
     </div>
 
-    <div class="figures" id="counterKpis" aria-live="polite"></div>
+    <div class="panel-backdrop hidden" id="panelBackdrop">
+      <aside
+        class="panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="panelTitle"
+        id="panel"
+      ></aside>
+    </div>
+    <div class="toast hidden" id="toast"></div>
 
-    <section class="section" aria-labelledby="transferHeading">
-      <h2 id="transferHeading">Cần chuyển ra quầy</h2>
-      <p class="lead">Số gợi ý đủ bán cho số ngày bạn chọn, không vượt số còn trong kho sau.</p>
-      <div class="table-scroll">
-        <table class="simple-table stack-table">
-          <thead>
-            <tr>
-              <th>Thuốc</th>
-              <th class="num">Quầy</th>
-              <th class="num">Kho sau</th>
-              <th class="num">Bán mỗi ngày</th>
-              <th>Chuyển</th>
-              <th><span class="sr-only">Thao tác</span></th>
-            </tr>
-          </thead>
-          <tbody id="transferBody"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="noBackupHeading">
-      <h2 id="noBackupHeading">Hết cả quầy và kho sau</h2>
-      <p class="lead">Không chuyển được, cần mua mới. Báo người đặt hàng nếu khách hỏi mà không có.</p>
-      <div class="table-scroll">
-        <table class="simple-table">
-          <thead>
-            <tr>
-              <th>Thuốc</th>
-              <th class="num">Bán mỗi ngày</th>
-              <th class="num">Doanh thu mỗi ngày</th>
-              <th class="num">Ngày quầy trống trong 90 ngày</th>
-              <th><span class="sr-only">Thao tác</span></th>
-            </tr>
-          </thead>
-          <tbody id="noBackupBody"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
-
-  <div class="panel-backdrop hidden" id="panelBackdrop">
-    <aside class="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" id="panel"></aside>
-  </div>
-  <div class="toast hidden" id="toast"></div>
-
-  <script src="common.js"></script>
-  <script src="charts.js"></script>
-  <script src="counter.js"></script>
-</body>
+    <script src="common.js"></script>
+    <script src="charts.js"></script>
+    <script src="counter.js"></script>
+  </body>
 </html>

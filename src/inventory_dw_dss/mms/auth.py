@@ -3,6 +3,11 @@
 Users live in a JSON file (MMS_USERS_PATH) with PBKDF2 password hashes; create entries with
 `inventory-mms add-user`. A signed, HttpOnly cookie carries the username, role and expiry, so
 the stdlib server stays stateless. Each role gets its own page and a fixed set of API routes.
+
+The HTML UI sends a random 32-character hex tabId when signing in. Its credential is
+stored as mms_session_<tabId>, still HttpOnly. Pages select it with ?tab=<tabId>,
+and API calls select it with X-MMS-Tab. Explicit selectors never fall back to the
+legacy cookie. API clients that omit tabId continue using mms_session.
 """
 import base64
 from dataclasses import dataclass
